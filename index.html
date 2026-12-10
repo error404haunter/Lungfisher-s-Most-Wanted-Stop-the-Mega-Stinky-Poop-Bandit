@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lungfisher: Toilet Paper RPG vs. The Poop Bandit</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body {
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 12px;
+      user-select: none;
+    }
+    header {
+      width: 100%;
+      max-width: 920px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: #1e293b;
+      border: 2px solid #334155;
+      border-radius: 14px;
+      padding: 12px 18px;
+      margin-bottom: 10px;
+    }
+    h1 { font-size: 1.25rem; color: #facc15; }
+    .sub { font-size: 0.8rem; color: #94a3b8; }
+    .hud { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .pill {
+      background: #0f172a;
+      border: 1px solid #475569;
+      padding: 6px 12px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.9rem;
+    }
+    .stink-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #0f172a;
+      border: 1px solid #475569;
+      padding: 6px 12px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+    .stink-bar {
+      width: 90px;
+      height: 12px;
+      background: #334155;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    #stink-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #84cc16, #a16207, #ef4444);
+      transition: width 0.2s;
+    }
+    .map-bar {
+      width: 100%;
+      max-width: 920px;
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .map-btn {
+      flex: 1;
+      min-width: 160px;
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 2px solid #334155;
+      padding: 8px 10px;
+      border-radius: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: 0.15s;
+    }
+    .map-btn:hover { border-color: #facc15; }
+    .map-btn.active { background: #facc15; color: #0f172a; border-color: #fef08a; }
+    canvas {
+      background: #1e293b;
+      border: 3px solid #475569;
+      border-radius: 16px;
+      max-width: 100%;
+      cursor: crosshair;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.6);
+    }
+    .controls-bar {
+      margin-top: 8px;
+      font-size: 0.85rem;
+      color: #cbd5e1;
+      text-align: center;
+    }
+    .touch-pad {
+      display: none;
+      margin-top: 10px;
+      gap: 8px;
+      justify-content: center;
+    }
+    .touch-btn {
+      background: #334155;
+      color: #fff;
+      border: 2px solid #64748b;
+      border-radius: 12px;
+      padding: 14px 18px;
+      font-size: 1.1rem;
+      font-weight: bold;
+    }
+    @media (max-width: 768px) {
+      .touch-pad { display: flex; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>🧻 LUNGFISHER: STOP THE POOP BANDIT!</h1>
+    <div class="sub">Spot him before he dumps again & blast him with the Toilet Paper RPG!</div>
+  </div>
+  <div class="hud">
+    <div class="pill">🎯 Hits: <span id="hits-el">0</span>/5</div>
+    <div class="pill">🧻 TP Ammo: <span id="ammo-el">6</span></div>
+    <div class="stink-wrap">
+      <span>💩 Stink:</span>
+      <div class="stink-bar"><div id="stink-fill"></div></div>
+    </div>
+  </div>
+</header>
+
+<div class="map-bar">
+  <button class="map-btn active" onclick="loadMap(0, this)">1. Split-Level & Garage</button>
+  <button class="map-btn" onclick="loadMap(1, this)">2. Farmhouse & Shed</button>
+  <button class="map-btn" onclick="loadMap(2, this)">3. Fixer-Upper & Workshop</button>
+  <button class="map-btn" onclick="loadMap(3, this)">4. Mayor's Victorian Manor</button>
+</div>
+
+<canvas id="game" width="920" height="540"></canvas>
+
+<div class="controls-bar">
+  <strong>Move & Stairs:</strong> WASD or Arrow Keys &nbsp;|&nbsp;
+  <strong>Fire TP RPG:</strong> Click anywhere (or Spacebar) &nbsp;|&nbsp;
+  <strong>Walk over 💩</strong> to clean &amp; <strong>🧻</strong> to reload!
+</div>
+
+<div class="touch-pad">
+  <button class="touch-btn" onpointerdown="keys['ArrowLeft']=true" onpointerup="keys['ArrowLeft']=false">◀</button>
+  <button class="touch-btn" onpointerdown="keys['ArrowUp']=true" onpointerup="keys['ArrowUp']=false">▲ Stairs</button>
+  <button class="touch-btn" onpointerdown="keys['ArrowDown']=true" onpointerup="keys['ArrowDown']=false">▼ Stairs</button>
+  <button class="touch-btn" onpointerdown="keys['ArrowRight']=true" onpointerup="keys['ArrowRight']=false">▶</button>
+  <button class="touch-btn" style="background:#eab308;color:#000" onclick="fireTowardsBandit()">🧻 FIRE!</button>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+// Floor Y baselines (Attic=115, Bedrooms=225, Main=335, Basement=445)
+const FLOORS = [115, 225, 335, 445];
+
+const MAPS = [
+  {
+    name: "Lungfisher Split-Level & Garage",
+    sky: "#1e3a5f",
+    wallColor: "#334155",
+    outbuilding: { name: "GARAGE", x: 690, y: 245, w: 195, h: 200, floor: 2 },
+    rooms: [
+      { floor: 0, x: 80, w: 580, label: "ATTIC (Storage & Rafters)", bg: "#3f2e21" },
+      { floor: 1, x: 50, w: 310, label: "KIDS BEDROOM", bg: "#1e3a8a" },
+      { floor: 1, x: 360, w: 300, label: "MASTER BEDROOM", bg: "#312e81" },
+      { floor: 2, x: 50, w: 300, label: "KITCHEN", bg: "#065f46" },
+      { floor: 2, x: 350, w: 310, label: "LIVING ROOM", bg: "#78350f" },
+      { floor: 3, x: 90, w: 570, label: "BASEMENT (Laundry & Furnace)", bg: "#1f2937" }
+    ],
+    stairs: [
+      { x: 210, fromFloor: 0, toFloor: 1 },
+      { x: 510, fromFloor: 1, toFloor: 2 },
+      { x: 170, fromFloor: 2, toFloor: 3 },
+      { x: 660, fromFloor: 2, toFloor: 2, bridge: true } // Doorway to Garage
+    ]
+  },
+  {
+    name: "Old McGillicuddy's Farmhouse & Shed",
+    sky: "#143642",
+    wallColor: "#422006",
+    outbuilding: { name: "BACKYARD SHED", x: 710, y: 265, w: 175, h: 180, floor: 2 },
+    rooms: [
+      { floor: 0, x: 110, w: 520, label: "CREAKY ATTIC", bg: "#451a03" },
+      { floor: 1, x: 60, w: 290, label: "GUEST BEDROOM", bg: "#3730a3" },
+      { floor: 1, x: 350, w: 300, label: "BUNK BEDROOM", bg: "#1e40af" },
+      { floor: 2, x: 60, w: 320, label: "FARM KITCHEN", bg: "#14532d" },
+      { floor: 2, x: 380, w: 270, label: "PARLOR / LIVING ROOM", bg: "#713f12" },
+      { floor: 3, x: 110, w: 520, label: "ROOT CELLAR BASEMENT", bg: "#18181b" }
+    ],
+    stairs: [
+      { x: 480, fromFloor: 0, toFloor: 1 },
+      { x: 180, fromFloor: 1, toFloor: 2 },
+      { x: 460, fromFloor: 2, toFloor: 3 },
+      { x: 660, fromFloor: 2, toFloor: 2, bridge: true }
+    ]
+  },
+  {
+    name: "Lungfisher Fixer-Upper & Workshop",
+    sky: "#172554",
+    wallColor: "#475569",
+    outbuilding: { name: "WOODSHOP GARAGE", x: 685, y: 245, w: 205, h: 200, floor: 2 },
+    rooms: [
+      { floor: 0, x: 60, w: 600, label: "OPEN ATTIC FRAMING", bg: "#57534e" },
+      { floor: 1, x: 60, w: 280, label: "BEDROOM 1 (Drywall)", bg: "#1d4ed8" },
+      { floor: 1, x: 340, w: 320, label: "BEDROOM 2 (Subfloor)", bg: "#4338ca" },
+      { floor: 2, x: 60, w: 300, label: "KITCHEN REMODEL", bg: "#047857" },
+      { floor: 2, x: 360, w: 300, label: "LIVING ROOM (Stud Walls)", bg: "#92400e" },
+      { floor: 3, x: 60, w: 600, label: "UNFINISHED BASEMENT", bg: "#27272a" }
+    ],
+    stairs: [
+      { x: 150, fromFloor: 0, toFloor: 1 },
+      { x: 560, fromFloor: 0, toFloor: 1 },
+      { x: 340, fromFloor: 1, toFloor: 2 },
+      { x: 220, fromFloor: 2, toFloor: 3 },
+      { x: 660, fromFloor: 2, toFloor: 2, bridge: true }
+    ]
+  },
+  {
+    name: "Mayor Von Stink's Victorian Manor",
+    sky: "#2e1065",
+    wallColor: "#4c1d95",
+    outbuilding: { name: "CARRIAGE GARAGE", x: 700, y: 245, w: 185, h: 200, floor: 2 },
+    rooms: [
+      { floor: 0, x: 90, w: 560, label: "BELLTOWER ATTIC", bg: "#4c0519" },
+      { floor: 1, x: 50, w: 200, label: "BEDROOM A", bg: "#1e3a8a" },
+      { floor: 1, x: 250, w: 210, label: "BEDROOM B", bg: "#312e81" },
+      { floor: 1, x: 460, w: 200, label: "MAYOR'S SUITE", bg: "#581c87" },
+      { floor: 2, x: 50, w: 290, label: "BANQUET KITCHEN", bg: "#064e3b" },
+      { floor: 2, x: 340, w: 320, label: "GRAND LIVING ROOM", bg: "#78350f" },
+      { floor: 3, x: 70, w: 590, label: "DEEP STONE BASEMENT", bg: "#09090b" }
+    ],
+    stairs: [
+      { x: 350, fromFloor: 0, toFloor: 1 },
+      { x: 140, fromFloor: 1, toFloor: 2 },
+      { x: 570, fromFloor: 1, toFloor: 2 },
+      { x: 350, fromFloor: 2, toFloor: 3 },
+      { x: 660, fromFloor: 2, toFloor: 2, bridge: true }
+    ]
+  }
+];
+
+let mapIdx = 0;
+let keys = {};
+let rockets = [];
+let poops = [];
+let pickups = [];
+let particles = [];
+let gameState = 'play'; // 'play', 'win', 'lose'
+let hits = 0;
+const TARGET_HITS = 5;
+
+const player = {
+  x: 420,
+  floor: 2,
+  ammo: 6,
+  facing: 1,
+  climbCooldown: 0
+};
+
+const bandit = {
+  x: 180,
+  floor: 0,
+  dir: 1,
+  speed: 2.1,
+  dumpTimer: 160,
+  squatTimer: 0,
+  stunTimer: 0,
+  moveGoalTimer: 90
+};
+
+window.addEventListener('keydown', e => {
+  keys[e.key] = true;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (gameState !== 'play') resetGame();
+    else fireRocket(player.x + player.facing * 200, FLOORS[player.floor] - 20);
+  }
+});
+window.addEventListener('keyup', e => keys[e.key] = false);
+
+canvas.addEventListener('click', e => {
+  if (gameState !== 'play') {
+    resetGame();
+    return;
+  }
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const mx = (e.clientX - rect.left) * scaleX;
+  const my = (e.clientY - rect.top) * scaleY;
+  fireRocket(mx, my);
+});
+
+function fireTowardsBandit() {
+  if (gameState !== 'play') { resetGame(); return; }
+  fireRocket(bandit.x, FLOORS[bandit.floor] - 20);
+}
+
+function fireRocket(targetX, targetY) {
+  if (player.ammo <= 0) {
+    spawnFloatingText(player.x, FLOORS[player.floor] - 45, "OUT OF TP! Grab 🧻!", "#f87171");
+    return;
+  }
+  player.ammo--;
+  updateHUD();
+
+  const startX = player.x;
+  const startY = FLOORS[player.floor] - 22;
+  const angle = Math.atan2(targetY - startY, targetX - startX);
+  player.facing = Math.cos(angle) >= 0 ? 1 : -1;
+
+  rockets.push({
+    x: startX,
+    y: startY,
+    vx: Math.cos(angle) * 9.5,
+    vy: Math.sin(angle) * 9.5,
+    trail: []
+  });
+}
+
+function loadMap(idx, btn) {
+  mapIdx = idx;
+  document.querySelectorAll('.map-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  resetGame();
+}
+
+function resetGame() {
+  hits = 0;
+  gameState = 'play';
+  player.x = 420;
+  player.floor = 2;
+  player.ammo = 6;
+  bandit.x = 160;
+  bandit.floor = 0;
+  bandit.stunTimer = 0;
+  bandit.squatTimer = 0;
+  bandit.dumpTimer = 140;
+  rockets = [];
+  poops = [];
+  particles = [];
+  pickups = [
+    { x: 140, floor: 2 },
+    { x: 520, floor: 1 },
+    { x: 250, floor: 3 },
+    { x: 760, floor: 2 }
+  ];
+  updateHUD();
+}
+
+function spawnFloatingText(x, y, text, color) {
+  particles.push({ x, y, vy: -0.9, life: 55, text, color });
+}
+
+function spawnTPExplosion(x, y) {
+  for (let i = 0; i < 18; i++) {
+    const ang = (Math.PI * 2 * i) / 18;
+    const spd = 2 + Math.random() * 4;
+    particles.push({
+      x, y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      life: 30,
+      isPaper: true
+    });
+  }
+}
+
+function getBoundsForFloor(floor) {
+  const m = MAPS[mapIdx];
+  if (floor === 2) return { min: 65, max: m.outbuilding.x + m.outbuilding.w - 25 };
+  if (floor === 0) return { min: 95, max: 635 };
+  if (floor === 3) return { min: 95, max: 635 };
+  return { min: 65, max: 645 };
+}
+
+function update() {
+  if (gameState !== 'play') return;
+  const m = MAPS[mapIdx];
+
+  // Player horizontal movement
+  const speed = 4.2;
+  if (keys['ArrowLeft'] || keys['a'] || keys['A']) {
+    player.x -= speed;
+    player.facing = -1;
+  }
+  if (keys['ArrowRight'] || keys['d'] || keys['D']) {
+    player.x += speed;
+    player.facing = 1;
+  }
+  const pBounds = getBoundsForFloor(player.floor);
+  player.x = Math.max(pBounds.min, Math.min(pBounds.max, player.x));
+
+  // Player climbing stairs
+  if (player.climbCooldown > 0) player.climbCooldown--;
+  if (player.climbCooldown === 0) {
+    if (keys['ArrowUp'] || keys['w'] || keys['W']) {
+      const stair = m.stairs.find(s => !s.bridge && s.toFloor === player.floor && Math.abs(s.x - player.x) < 34);
+      if (stair) {
+
+ 
+
+
+
