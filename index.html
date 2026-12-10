@@ -263,6 +263,7 @@ let pickups = [];
 let particles = [];
 let gameState = 'play'; // 'play', 'win', 'lose'
 let hits = 0;
+let stink = 0;
 const TARGET_HITS = 5;
 
 const player = {
@@ -343,15 +344,19 @@ function loadMap(idx, btn) {
 
 function resetGame() {
   hits = 0;
+  stink = 0;
   gameState = 'play';
   player.x = 420;
   player.floor = 2;
   player.ammo = 6;
+  player.climbCooldown = 0;
   bandit.x = 160;
   bandit.floor = 0;
+  bandit.dir = 1;
   bandit.stunTimer = 0;
   bandit.squatTimer = 0;
   bandit.dumpTimer = 140;
+  bandit.moveGoalTimer = 90;
   rockets = [];
   poops = [];
   particles = [];
@@ -413,6 +418,267 @@ function update() {
     if (keys['ArrowUp'] || keys['w'] || keys['W']) {
       const stair = m.stairs.find(s => !s.bridge && s.toFloor === player.floor && Math.abs(s.x - player.x) < 34);
       if (stair) {
+        player.floor = stair.fromFloor;
+        player.x = stair.x;
+        player.climbCooldown = 18;
+      }
+    } else if (keys['ArrowDown'] || keys['s'] || keys['S']) {
+      const stair = m.stairs.find(s => !s.bridge && s.fromFloor === player.floor && Math.abs(s.x - player.x) < 34);
+      if (stair) {
+        player.floor = stair.toFloor;
+        player.x = stair.x;
+        player.climbCooldown = 18;
+      }
+    }
+  }
+
+  // Keep the bandit moving so there is always a target to chase.
+  if (bandit.stunTimer > 0) {
+    bandit.stunTimer--;
+  } else if (bandit.squatTimer > 0) {
+    bandit.squatTimer--;
+    if (bandit.squatTimer === 0) {
+      poops.push({ x: bandit.x, floor: bandit.floor });
+      spawnFloatingText(bandit.x, FLOORS[bandit.floor] - 42, "STINK!", "#a3e635");
+      bandit.dumpTimer = 190 + Math.floor(Math.random() * 100);
+    }
+  } else {
+    const bBounds = getBoundsForFloor(bandit.floor);
+    bandit.x += bandit.dir * bandit.speed;
+    if (bandit.x <= bBounds.min || bandit.x >= bBounds.max) {
+      bandit.dir *= -1;
+      bandit.x = Math.max(bBounds.min, Math.min(bBounds.max, bandit.x));
+    }
+    bandit.dumpTimer--;
+    if (bandit.dumpTimer <= 0) bandit.squatTimer = 45;
+    bandit.moveGoalTimer--;
+    if (bandit.moveGoalTimer <= 0) {
+      const stairs = m.stairs.filter(s => !s.bridge && (s.fromFloor === bandit.floor || s.toFloor === bandit.floor));
+      if (stairs.length && Math.random() < 0.35) {
+        const stair = stairs[Math.floor(Math.random() * stairs.length)];
+        bandit.x = stair.x;
+        bandit.floor = stair.fromFloor === bandit.floor ? stair.toFloor : stair.fromFloor;
+      }
+      bandit.moveGoalTimer = 70 + Math.floor(Math.random() * 90);
+    }
+  }
+
+  // Rockets can cross floors; hit detection uses their canvas position.
+  for (let i = rockets.length - 1; i >= 0; i--) {
+    const rocket = rockets[i];
+    rocket.trail.push({ x: rocket.x, y: rocket.y });
+    if (rocket.trail.length > 7) rocket.trail.shift();
+    rocket.x += rocket.vx;
+    rocket.y += rocket.vy;
+
+    if (Math.abs(rocket.x - bandit.x) < 23 &&
+        Math.abs(rocket.y - (FLOORS[bandit.floor] - 20)) < 25 &&
+        bandit.stunTimer === 0) {
+      rockets.splice(i, 1);
+      hits++;
+      bandit.stunTimer = 90;
+      spawnTPExplosion(bandit.x, FLOORS[bandit.floor] - 20);
+      spawnFloatingText(bandit.x, FLOORS[bandit.floor] - 48, "DIRECT HIT!", "#facc15");
+      if (hits >= TARGET_HITS) gameState = 'win';
+      updateHUD();
+      continue;
+    }
+    if (rocket.x < -30 || rocket.x > canvas.width + 30 ||
+        rocket.y < -30 || rocket.y > canvas.height + 30) {
+      rockets.splice(i, 1);
+    }
+  }
+
+  // Pick up paper and clean messes by walking over them.
+  for (let i = pickups.length - 1; i >= 0; i--) {
+    const pickup = pickups[i];
+    if (pickup.floor === player.floor && Math.abs(pickup.x - player.x) < 24) {
+      player.ammo = Math.min(12, player.ammo + 3);
+      pickups.splice(i, 1);
+      spawnFloatingText(player.x, FLOORS[player.floor] - 40, "+3 TP", "#fef08a");
+      updateHUD();
+    }
+  }
+  for (let i = poops.length - 1; i >= 0; i--) {
+    const poop = poops[i];
+    if (poop.floor === player.floor && Math.abs(poop.x - player.x) < 24) {
+      poops.splice(i, 1);
+      stink = Math.max(0, stink - 18);
+      spawnFloatingText(player.x, FLOORS[player.floor] - 40, "CLEANED!", "#86efac");
+      updateHUD();
+    }
+  }
+
+  stink = Math.min(100, stink + poops.length * 0.002);
+  if (stink >= 100) gameState = 'lose';
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const particle = particles[i];
+    particle.x += particle.vx || 0;
+    particle.y += particle.vy || 0;
+    particle.life--;
+    if (particle.life <= 0) particles.splice(i, 1);
+  }
+  updateHUD();
+}
+
+function updateHUD() {
+  document.getElementById('hits-el').textContent = hits;
+  document.getElementById('ammo-el').textContent = player.ammo;
+  document.getElementById('stink-fill').style.width = `${stink}%`;
+}
+
+function drawRoom(room, map) {
+  const y = FLOORS[room.floor] - 46;
+  ctx.fillStyle = room.bg;
+  ctx.fillRect(room.x, y, room.w, 70);
+  ctx.fillStyle = map.wallColor;
+  ctx.fillRect(room.x, y, room.w, 5);
+  ctx.fillRect(room.x, y + 66, room.w, 5);
+  ctx.fillStyle = 'rgba(255,255,255,0.82)';
+  ctx.font = '12px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(room.label, room.x + room.w / 2, y + 20, room.w - 12);
+}
+
+function drawStairs(stair) {
+  const top = Math.min(FLOORS[stair.fromFloor], FLOORS[stair.toFloor]);
+  const bottom = Math.max(FLOORS[stair.fromFloor], FLOORS[stair.toFloor]);
+  if (stair.bridge) {
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(stair.x - 24, FLOORS[2] - 3);
+    ctx.lineTo(stair.x + 24, FLOORS[2] - 3);
+    ctx.stroke();
+    return;
+  }
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(stair.x - 13, top + 8);
+  ctx.lineTo(stair.x + 13, bottom - 8);
+  ctx.stroke();
+  for (let y = top + 14; y < bottom - 8; y += 12) {
+    const progress = (y - top) / (bottom - top);
+    const x = stair.x - 13 + progress * 26;
+    ctx.beginPath();
+    ctx.moveTo(x - 5, y);
+    ctx.lineTo(x + 5, y);
+    ctx.stroke();
+  }
+}
+
+function drawCharacter(x, floor, color, facing, isBandit) {
+  const y = FLOORS[floor];
+  ctx.fillStyle = color;
+  ctx.fillRect(x - 8, y - 28, 16, 22);
+  ctx.beginPath();
+  ctx.arc(x, y - 34, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x - 5, y - 7);
+  ctx.lineTo(x - 8, y);
+  ctx.moveTo(x + 5, y - 7);
+  ctx.lineTo(x + 8, y);
+  ctx.stroke();
+  if (isBandit) {
+    ctx.fillStyle = '#1f2937';
+    ctx.fillRect(x - 9, y - 44, 18, 5);
+    ctx.fillRect(x - 5, y - 51, 10, 9);
+  } else {
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(x + facing * 7, y - 24, facing * 13, 5);
+  }
+}
+
+function draw() {
+  const map = MAPS[mapIdx];
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = map.sky;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  map.rooms.forEach(room => drawRoom(room, map));
+  map.stairs.forEach(drawStairs);
+
+  const building = map.outbuilding;
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(building.x, building.y, building.w, building.h);
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(building.x + 8, building.y + 12, building.w - 16, building.h - 20);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 12px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(building.name, building.x + building.w / 2, building.y + 26, building.w - 12);
+
+  pickups.forEach(pickup => {
+    ctx.font = '20px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('🧻', pickup.x, FLOORS[pickup.floor] - 8);
+  });
+  poops.forEach(poop => {
+    ctx.font = '20px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('💩', poop.x, FLOORS[poop.floor] - 7);
+  });
+
+  rockets.forEach(rocket => {
+    rocket.trail.forEach((point, index) => {
+      ctx.globalAlpha = (index + 1) / rocket.trail.length * 0.55;
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    ctx.font = '18px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('🧻', rocket.x, rocket.y + 6);
+  });
+
+  drawCharacter(bandit.x, bandit.floor, bandit.stunTimer > 0 ? '#f87171' : '#a16207', bandit.dir, true);
+  drawCharacter(player.x, player.floor, '#38bdf8', player.facing, false);
+
+  particles.forEach(particle => {
+    if (particle.isPaper) {
+      ctx.fillStyle = '#fff7ed';
+      ctx.fillRect(particle.x, particle.y, 5, 5);
+    } else if (particle.text) {
+      ctx.globalAlpha = Math.min(1, particle.life / 15);
+      ctx.fillStyle = particle.color;
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(particle.text, particle.x, particle.y);
+      ctx.globalAlpha = 1;
+    }
+  });
+
+  if (gameState !== 'play') {
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = gameState === 'win' ? '#facc15' : '#f87171';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 38px system-ui, sans-serif';
+    ctx.fillText(gameState === 'win' ? 'THE BANDIT IS CAUGHT!' : 'TOO MUCH STINK!', canvas.width / 2, canvas.height / 2 - 8);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '18px system-ui, sans-serif';
+    ctx.fillText('Click the game or press Space to play again', canvas.width / 2, canvas.height / 2 + 30);
+  }
+}
+
+function gameLoop() {
+  update();
+  draw();
+  requestAnimationFrame(gameLoop);
+}
+
+resetGame();
+gameLoop();
+</script>
+</body>
+</html>
 
  
 
