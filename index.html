@@ -144,20 +144,25 @@
   <button class="map-btn" onclick="loadMap(1, this)">2. Farmhouse & Shed</button>
   <button class="map-btn" onclick="loadMap(2, this)">3. Fixer-Upper & Workshop</button>
   <button class="map-btn" onclick="loadMap(3, this)">4. Mayor's Victorian Manor</button>
+  <button class="map-btn" onclick="loadMap(4, this)">5. Foggy Cemetery</button>
 </div>
 
 <canvas id="game" width="920" height="540"></canvas>
 
 <div class="controls-bar">
-  <strong>Move & Stairs:</strong> WASD or Arrow Keys &nbsp;|&nbsp;
+  <strong>Move:</strong> A/D or ←/→ &nbsp;|&nbsp;
+  <strong>Depth:</strong> W/S &nbsp;|&nbsp;
+  <strong>Stairs:</strong> ↑/↓ &nbsp;|&nbsp;
   <strong>Fire TP RPG:</strong> Click anywhere (or Spacebar) &nbsp;|&nbsp;
   <strong>Walk over 💩</strong> to clean &amp; <strong>🧻</strong> to reload!
 </div>
 
 <div class="touch-pad">
   <button class="touch-btn" onpointerdown="keys['ArrowLeft']=true" onpointerup="keys['ArrowLeft']=false">◀</button>
+  <button class="touch-btn" onpointerdown="keys['w']=true" onpointerup="keys['w']=false">↗ Back</button>
   <button class="touch-btn" onpointerdown="keys['ArrowUp']=true" onpointerup="keys['ArrowUp']=false">▲ Stairs</button>
   <button class="touch-btn" onpointerdown="keys['ArrowDown']=true" onpointerup="keys['ArrowDown']=false">▼ Stairs</button>
+  <button class="touch-btn" onpointerdown="keys['s']=true" onpointerup="keys['s']=false">↙ Front</button>
   <button class="touch-btn" onpointerdown="keys['ArrowRight']=true" onpointerup="keys['ArrowRight']=false">▶</button>
   <button class="touch-btn" style="background:#eab308;color:#000" onclick="fireTowardsBandit()">🧻 FIRE!</button>
 </div>
@@ -252,6 +257,27 @@ const MAPS = [
       { x: 350, fromFloor: 2, toFloor: 3 },
       { x: 660, fromFloor: 2, toFloor: 2, bridge: true }
     ]
+  },
+  {
+    name: "Foggy Cemetery",
+    sky: "#101827",
+    wallColor: "#475569",
+    cemetery: true,
+    outbuilding: { name: "OLD MAUSOLEUM", x: 700, y: 245, w: 185, h: 200, floor: 2 },
+    rooms: [
+      { floor: 0, x: 80, w: 570, label: "HILLTOP GRAVEYARD", bg: "#334155" },
+      { floor: 1, x: 50, w: 300, label: "WILLOW PLOT", bg: "#273449" },
+      { floor: 1, x: 350, w: 310, label: "FAMILY TOMBS", bg: "#30364a" },
+      { floor: 2, x: 50, w: 300, label: "CHURCHYARD", bg: "#263b35" },
+      { floor: 2, x: 350, w: 310, label: "MAUSOLEUM WALK", bg: "#383447" },
+      { floor: 3, x: 80, w: 570, label: "CRYPT CATACOMBS", bg: "#20242c" }
+    ],
+    stairs: [
+      { x: 210, fromFloor: 0, toFloor: 1 },
+      { x: 510, fromFloor: 1, toFloor: 2 },
+      { x: 170, fromFloor: 2, toFloor: 3 },
+      { x: 660, fromFloor: 2, toFloor: 2, bridge: true }
+    ]
   }
 ];
 
@@ -269,6 +295,7 @@ const TARGET_HITS = 5;
 const player = {
   x: 420,
   floor: 2,
+  depth: 0.5,
   ammo: 6,
   facing: 1,
   climbCooldown: 0
@@ -277,6 +304,7 @@ const player = {
 const bandit = {
   x: 180,
   floor: 0,
+  depth: 0.5,
   dir: 1,
   speed: 2.1,
   dumpTimer: 160,
@@ -290,7 +318,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Space') {
     e.preventDefault();
     if (gameState !== 'play') resetGame();
-    else fireRocket(player.x + player.facing * 200, FLOORS[player.floor] - 20);
+    else fireRocket(player.x + player.facing * 200, FLOORS[player.floor] + getDepthOffset(player.depth) - 20);
   }
 });
 window.addEventListener('keyup', e => keys[e.key] = false);
@@ -310,7 +338,7 @@ canvas.addEventListener('click', e => {
 
 function fireTowardsBandit() {
   if (gameState !== 'play') { resetGame(); return; }
-  fireRocket(bandit.x, FLOORS[bandit.floor] - 20);
+  fireRocket(bandit.x, FLOORS[bandit.floor] + getDepthOffset(bandit.depth) - 20);
 }
 
 function fireRocket(targetX, targetY) {
@@ -322,7 +350,7 @@ function fireRocket(targetX, targetY) {
   updateHUD();
 
   const startX = player.x;
-  const startY = FLOORS[player.floor] - 22;
+  const startY = FLOORS[player.floor] + getDepthOffset(player.depth) - 22;
   const angle = Math.atan2(targetY - startY, targetX - startX);
   player.facing = Math.cos(angle) >= 0 ? 1 : -1;
 
@@ -348,10 +376,12 @@ function resetGame() {
   gameState = 'play';
   player.x = 420;
   player.floor = 2;
+  player.depth = 0.5;
   player.ammo = 6;
   player.climbCooldown = 0;
   bandit.x = 160;
   bandit.floor = 0;
+  bandit.depth = 0.5;
   bandit.dir = 1;
   bandit.stunTimer = 0;
   bandit.squatTimer = 0;
@@ -361,10 +391,10 @@ function resetGame() {
   poops = [];
   particles = [];
   pickups = [
-    { x: 140, floor: 2 },
-    { x: 520, floor: 1 },
-    { x: 250, floor: 3 },
-    { x: 760, floor: 2 }
+    { x: 140, floor: 2, depth: 0.32 },
+    { x: 520, floor: 1, depth: 0.68 },
+    { x: 250, floor: 3, depth: 0.5 },
+    { x: 760, floor: 2, depth: 0.75 }
   ];
   updateHUD();
 }
@@ -385,6 +415,14 @@ function spawnTPExplosion(x, y) {
       isPaper: true
     });
   }
+}
+
+function getDepthOffset(depth) {
+  return (depth - 0.5) * 24;
+}
+
+function getDepthScale(depth) {
+  return 0.78 + depth * 0.34;
 }
 
 function getBoundsForFloor(floor) {
@@ -411,18 +449,21 @@ function update() {
   }
   const pBounds = getBoundsForFloor(player.floor);
   player.x = Math.max(pBounds.min, Math.min(pBounds.max, player.x));
+  if (keys['w'] || keys['W']) player.depth -= 0.015;
+  if (keys['s'] || keys['S']) player.depth += 0.015;
+  player.depth = Math.max(0, Math.min(1, player.depth));
 
   // Player climbing stairs
   if (player.climbCooldown > 0) player.climbCooldown--;
   if (player.climbCooldown === 0) {
-    if (keys['ArrowUp'] || keys['w'] || keys['W']) {
+    if (keys['ArrowUp']) {
       const stair = m.stairs.find(s => !s.bridge && s.toFloor === player.floor && Math.abs(s.x - player.x) < 34);
       if (stair) {
         player.floor = stair.fromFloor;
         player.x = stair.x;
         player.climbCooldown = 18;
       }
-    } else if (keys['ArrowDown'] || keys['s'] || keys['S']) {
+    } else if (keys['ArrowDown']) {
       const stair = m.stairs.find(s => !s.bridge && s.fromFloor === player.floor && Math.abs(s.x - player.x) < 34);
       if (stair) {
         player.floor = stair.toFloor;
@@ -438,8 +479,8 @@ function update() {
   } else if (bandit.squatTimer > 0) {
     bandit.squatTimer--;
     if (bandit.squatTimer === 0) {
-      poops.push({ x: bandit.x, floor: bandit.floor });
-      spawnFloatingText(bandit.x, FLOORS[bandit.floor] - 42, "STINK!", "#a3e635");
+      poops.push({ x: bandit.x, floor: bandit.floor, depth: bandit.depth });
+      spawnFloatingText(bandit.x, FLOORS[bandit.floor] + getDepthOffset(bandit.depth) - 42, "STINK!", "#a3e635");
       bandit.dumpTimer = 190 + Math.floor(Math.random() * 100);
     }
   } else {
@@ -459,6 +500,7 @@ function update() {
         bandit.x = stair.x;
         bandit.floor = stair.fromFloor === bandit.floor ? stair.toFloor : stair.fromFloor;
       }
+      bandit.depth = Math.random();
       bandit.moveGoalTimer = 70 + Math.floor(Math.random() * 90);
     }
   }
@@ -471,14 +513,14 @@ function update() {
     rocket.x += rocket.vx;
     rocket.y += rocket.vy;
 
-    if (Math.abs(rocket.x - bandit.x) < 23 &&
-        Math.abs(rocket.y - (FLOORS[bandit.floor] - 20)) < 25 &&
+    if (Math.abs(rocket.x - bandit.x) < 23 * getDepthScale(bandit.depth) &&
+        Math.abs(rocket.y - (FLOORS[bandit.floor] + getDepthOffset(bandit.depth) - 20)) < 25 * getDepthScale(bandit.depth) &&
         bandit.stunTimer === 0) {
       rockets.splice(i, 1);
       hits++;
       bandit.stunTimer = 90;
-      spawnTPExplosion(bandit.x, FLOORS[bandit.floor] - 20);
-      spawnFloatingText(bandit.x, FLOORS[bandit.floor] - 48, "DIRECT HIT!", "#facc15");
+      spawnTPExplosion(bandit.x, FLOORS[bandit.floor] + getDepthOffset(bandit.depth) - 20);
+      spawnFloatingText(bandit.x, FLOORS[bandit.floor] + getDepthOffset(bandit.depth) - 48, "DIRECT HIT!", "#facc15");
       if (hits >= TARGET_HITS) gameState = 'win';
       updateHUD();
       continue;
@@ -492,7 +534,8 @@ function update() {
   // Pick up paper and clean messes by walking over them.
   for (let i = pickups.length - 1; i >= 0; i--) {
     const pickup = pickups[i];
-    if (pickup.floor === player.floor && Math.abs(pickup.x - player.x) < 24) {
+    if (pickup.floor === player.floor && Math.abs(pickup.x - player.x) < 24 &&
+        Math.abs(pickup.depth - player.depth) < 0.18) {
       player.ammo = Math.min(12, player.ammo + 3);
       pickups.splice(i, 1);
       spawnFloatingText(player.x, FLOORS[player.floor] - 40, "+3 TP", "#fef08a");
@@ -501,7 +544,8 @@ function update() {
   }
   for (let i = poops.length - 1; i >= 0; i--) {
     const poop = poops[i];
-    if (poop.floor === player.floor && Math.abs(poop.x - player.x) < 24) {
+    if (poop.floor === player.floor && Math.abs(poop.x - player.x) < 24 &&
+        Math.abs(poop.depth - player.depth) < 0.18) {
       poops.splice(i, 1);
       stink = Math.max(0, stink - 18);
       spawnFloatingText(player.x, FLOORS[player.floor] - 40, "CLEANED!", "#86efac");
@@ -539,6 +583,16 @@ function drawRoom(room, map) {
   ctx.font = '12px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText(room.label, room.x + room.w / 2, y + 20, room.w - 12);
+  ctx.strokeStyle = 'rgba(226,232,240,0.12)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 3; i++) {
+    const guideY = y + 43 + i * 7;
+    const inset = 16 + i * 5;
+    ctx.beginPath();
+    ctx.moveTo(room.x + inset, guideY);
+    ctx.lineTo(room.x + room.w - inset, guideY);
+    ctx.stroke();
+  }
 }
 
 function drawStairs(stair) {
@@ -570,28 +624,82 @@ function drawStairs(stair) {
 }
 
 function drawCharacter(x, floor, color, facing, isBandit) {
-  const y = FLOORS[floor];
+  const depth = isBandit ? bandit.depth : player.depth;
+  const scale = getDepthScale(depth);
+  ctx.save();
+  ctx.translate(x, FLOORS[floor] + getDepthOffset(depth));
+  ctx.scale(scale, scale);
   ctx.fillStyle = color;
-  ctx.fillRect(x - 8, y - 28, 16, 22);
+  ctx.fillRect(-8, -28, 16, 22);
   ctx.beginPath();
-  ctx.arc(x, y - 34, 8, 0, Math.PI * 2);
+  ctx.arc(0, -34, 8, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = '#0f172a';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(x - 5, y - 7);
-  ctx.lineTo(x - 8, y);
-  ctx.moveTo(x + 5, y - 7);
-  ctx.lineTo(x + 8, y);
+  ctx.moveTo(-5, -7);
+  ctx.lineTo(-8, 0);
+  ctx.moveTo(5, -7);
+  ctx.lineTo(8, 0);
   ctx.stroke();
   if (isBandit) {
     ctx.fillStyle = '#1f2937';
-    ctx.fillRect(x - 9, y - 44, 18, 5);
-    ctx.fillRect(x - 5, y - 51, 10, 9);
+    ctx.fillRect(-9, -44, 18, 5);
+    ctx.fillRect(-5, -51, 10, 9);
   } else {
     ctx.fillStyle = '#fef08a';
-    ctx.fillRect(x + facing * 7, y - 24, facing * 13, 5);
+    ctx.fillRect(facing * 7, -24, facing * 13, 5);
   }
+  ctx.restore();
+}
+
+function drawCemeteryDetails() {
+  const moonGlow = ctx.createRadialGradient(760, 70, 5, 760, 70, 105);
+  moonGlow.addColorStop(0, 'rgba(226,232,240,0.28)');
+  moonGlow.addColorStop(1, 'rgba(226,232,240,0)');
+  ctx.fillStyle = moonGlow;
+  ctx.fillRect(640, 0, 240, 180);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.beginPath();
+  ctx.arc(760, 70, 22, 0, Math.PI * 2);
+  ctx.fill();
+
+  const gravestones = [
+    { x: 34, floor: 0, depth: 0.35 },
+    { x: 675, floor: 0, depth: 0.7 },
+    { x: 34, floor: 1, depth: 0.25 },
+    { x: 675, floor: 1, depth: 0.72 },
+    { x: 34, floor: 2, depth: 0.3 },
+    { x: 675, floor: 2, depth: 0.72 },
+    { x: 48, floor: 3, depth: 0.3 },
+    { x: 680, floor: 3, depth: 0.68 }
+  ];
+  gravestones.forEach(stone => {
+    const scale = getDepthScale(stone.depth);
+    const y = FLOORS[stone.floor] + getDepthOffset(stone.depth);
+    ctx.save();
+    ctx.translate(stone.x, y);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = '#94a3b8';
+    ctx.beginPath();
+    ctx.moveTo(-10, 0);
+    ctx.lineTo(-10, -18);
+    ctx.quadraticCurveTo(-10, -27, 0, -27);
+    ctx.quadraticCurveTo(10, -27, 10, -18);
+    ctx.lineTo(10, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-1, -22, 2, 12);
+    ctx.fillRect(-5, -18, 10, 2);
+    ctx.restore();
+  });
+
+  const fog = ctx.createLinearGradient(0, 385, 0, 540);
+  fog.addColorStop(0, 'rgba(148,163,184,0)');
+  fog.addColorStop(1, 'rgba(148,163,184,0.22)');
+  ctx.fillStyle = fog;
+  ctx.fillRect(0, 385, canvas.width, 155);
 }
 
 function draw() {
@@ -612,16 +720,25 @@ function draw() {
   ctx.font = 'bold 12px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText(building.name, building.x + building.w / 2, building.y + 26, building.w - 12);
+  if (map.cemetery) drawCemeteryDetails();
 
   pickups.forEach(pickup => {
     ctx.font = '20px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('🧻', pickup.x, FLOORS[pickup.floor] - 8);
+    ctx.save();
+    ctx.translate(pickup.x, FLOORS[pickup.floor] + getDepthOffset(pickup.depth));
+    ctx.scale(getDepthScale(pickup.depth), getDepthScale(pickup.depth));
+    ctx.fillText('🧻', 0, -8);
+    ctx.restore();
   });
   poops.forEach(poop => {
     ctx.font = '20px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('💩', poop.x, FLOORS[poop.floor] - 7);
+    ctx.save();
+    ctx.translate(poop.x, FLOORS[poop.floor] + getDepthOffset(poop.depth));
+    ctx.scale(getDepthScale(poop.depth), getDepthScale(poop.depth));
+    ctx.fillText('💩', 0, -7);
+    ctx.restore();
   });
 
   rockets.forEach(rocket => {
