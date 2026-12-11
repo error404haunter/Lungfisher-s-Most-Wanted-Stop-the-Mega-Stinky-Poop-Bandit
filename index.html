@@ -117,6 +117,52 @@
       font-size: 1.1rem;
       font-weight: bold;
     }
+    .menu-panel[hidden] { display: none; }
+    .menu-panel {
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      background: rgba(2, 6, 23, 0.82);
+    }
+    .menu-card {
+      width: min(520px, 100%);
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 24px;
+      border: 2px solid #64748b;
+      border-radius: 16px;
+      background: #1e293b;
+      box-shadow: 0 18px 50px rgba(0,0,0,0.6);
+    }
+    .menu-card h2 { color: #facc15; margin-bottom: 8px; }
+    .menu-card h3 { margin: 18px 0 8px; }
+    .menu-card p { color: #cbd5e1; margin-bottom: 12px; }
+    .menu-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .menu-actions button, .menu-card > button {
+      padding: 9px 12px;
+      border: 1px solid #64748b;
+      border-radius: 8px;
+      background: #334155;
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .menu-card select {
+      margin: 0 0 14px 8px;
+      padding: 8px;
+      border: 1px solid #64748b;
+      border-radius: 8px;
+      background: #0f172a;
+      color: #fff;
+    }
+    .menu-actions button:first-child { background: #eab308; color: #111827; }
+    .menu-actions button:disabled { opacity: 0.45; cursor: not-allowed; }
+    #leaderboard { color: #e2e8f0; font-size: 0.9rem; }
+    .leader-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #334155; }
+    #storage-message { color: #fca5a5; min-height: 1em; margin-top: 10px; }
     @media (max-width: 768px) {
       .touch-pad { display: flex; }
     }
@@ -132,6 +178,9 @@
   <div class="hud">
     <div class="pill">🎯 Hits: <span id="hits-el">0</span>/5</div>
     <div class="pill">🧻 TP Ammo: <span id="ammo-el">6</span></div>
+    <div class="pill">⚡ Weapon: <span id="weapon-el">TP RPG</span></div>
+    <div class="pill">🦹 Target: <span id="enemy-el">Poop Bandit</span></div>
+    <div class="pill">⏱ Time: <span id="timer-el">0.0s</span></div>
     <div class="stink-wrap">
       <span>💩 Stink:</span>
       <div class="stink-bar"><div id="stink-fill"></div></div>
@@ -145,16 +194,52 @@
   <button class="map-btn" onclick="loadMap(2, this)">3. Fixer-Upper & Workshop</button>
   <button class="map-btn" onclick="loadMap(3, this)">4. Mayor's Victorian Manor</button>
   <button class="map-btn" onclick="loadMap(4, this)">5. Foggy Cemetery</button>
+  <button class="map-btn" onclick="loadMap(5, this)">6. Abandoned Sawmill</button>
+  <button class="map-btn" onclick="loadMap(6, this)">7. Post-Apocalyptic Town</button>
 </div>
 
 <canvas id="game" width="920" height="540"></canvas>
+<button id="menu-toggle" class="map-btn">Pause / Save</button>
+<section id="menu-panel" class="menu-panel" aria-labelledby="menu-title">
+  <div class="menu-card">
+    <h2 id="menu-title">Lungfisher: The Poop Bandit</h2>
+    <p id="menu-message">Catch the bandit, clean up, and watch your time.</p>
+    <label for="menu-map">Map:</label>
+    <select id="menu-map">
+      <option value="0">Split-Level & Garage</option>
+      <option value="1">Farmhouse & Shed</option>
+      <option value="2">Fixer-Upper & Workshop</option>
+      <option value="3">Victorian Manor</option>
+      <option value="4">Foggy Cemetery</option>
+      <option value="5">Abandoned Sawmill</option>
+      <option value="6">Post-Apocalyptic Town</option>
+    </select>
+    <label for="hero-select">Runner:</label>
+    <select id="hero-select">
+      <option value="0">Toilet Ranger</option>
+      <option value="1">Plunger Pro</option>
+      <option value="2">Lungfisher Scout</option>
+    </select>
+    <div class="menu-actions">
+      <button id="new-game-btn">New Game</button>
+      <button id="continue-btn" hidden>Continue</button>
+      <button id="save-game-btn" disabled>Save Game</button>
+      <button id="load-game-btn">Load Game</button>
+      <button id="music-btn" type="button">Music: Off</button>
+    </div>
+    <h3>Catch-time leaderboard</h3>
+    <div id="leaderboard" aria-live="polite"></div>
+    <p id="storage-message" role="status"></p>
+    <p>Games and records are saved only in this browser.</p>
+  </div>
+</section>
 
 <div class="controls-bar">
   <strong>Move:</strong> A/D or ←/→ &nbsp;|&nbsp;
   <strong>Depth:</strong> W/S &nbsp;|&nbsp;
   <strong>Stairs:</strong> ↑/↓ &nbsp;|&nbsp;
   <strong>Fire TP RPG:</strong> Click anywhere (or Spacebar) &nbsp;|&nbsp;
-  <strong>Walk over 💩</strong> to clean &amp; <strong>🧻</strong> to reload!
+  <strong>Walk over 💩</strong> to clean, <strong>🧻</strong> to reload, or grab random weapon drops!
 </div>
 
 <div class="touch-pad">
@@ -278,18 +363,86 @@ const MAPS = [
       { x: 170, fromFloor: 2, toFloor: 3 },
       { x: 660, fromFloor: 2, toFloor: 2, bridge: true }
     ]
+  },
+  {
+    name: "Fog Creek Abandoned Sawmill",
+    sky: "#1c2830",
+    wallColor: "#713f12",
+    sawmill: true,
+    outbuilding: { name: "OLD SAW SHOP", x: 700, y: 245, w: 185, h: 200, floor: 2 },
+    rooms: [
+      { floor: 0, x: 80, w: 570, label: "DUSTY LOFT", bg: "#57534e" },
+      { floor: 1, x: 50, w: 300, label: "LUMBER STACKS", bg: "#713f12" },
+      { floor: 1, x: 350, w: 310, label: "BAND SAW FLOOR", bg: "#44403c" },
+      { floor: 2, x: 50, w: 300, label: "MILL FLOOR", bg: "#78350f" },
+      { floor: 2, x: 350, w: 310, label: "BOILER ROOM", bg: "#3f3f46" },
+      { floor: 3, x: 80, w: 570, label: "LOG CHUTE BASEMENT", bg: "#292524" }
+    ],
+    stairs: [
+      { x: 210, fromFloor: 0, toFloor: 1 },
+      { x: 510, fromFloor: 1, toFloor: 2 },
+      { x: 170, fromFloor: 2, toFloor: 3 },
+      { x: 660, fromFloor: 2, toFloor: 2, bridge: true }
+    ]
+  },
+  {
+    name: "Last Stop: Post-Apocalyptic Town",
+    sky: "#3f2930",
+    wallColor: "#9a3412",
+    wasteland: true,
+    outbuilding: { name: "SURVIVOR SAFEHOUSE", x: 700, y: 245, w: 185, h: 200, floor: 2 },
+    rooms: [
+      { floor: 0, x: 80, w: 570, label: "ROOFTOP LOOKOUT", bg: "#57534e" },
+      { floor: 1, x: 50, w: 300, label: "RUINED APARTMENTS", bg: "#44403c" },
+      { floor: 1, x: 350, w: 310, label: "RADIO TOWER", bg: "#52525b" },
+      { floor: 2, x: 50, w: 300, label: "DUSTY MAIN STREET", bg: "#9a3412" },
+      { floor: 2, x: 350, w: 310, label: "SAFEHOUSE MARKET", bg: "#713f12" },
+      { floor: 3, x: 80, w: 570, label: "OLD METRO TUNNEL", bg: "#27272a" }
+    ],
+    stairs: [
+      { x: 210, fromFloor: 0, toFloor: 1 },
+      { x: 510, fromFloor: 1, toFloor: 2 },
+      { x: 170, fromFloor: 2, toFloor: 3 },
+      { x: 660, fromFloor: 2, toFloor: 2, bridge: true }
+    ]
   }
 ];
 
+const HEROES = [
+  { name: 'Toilet Ranger', color: '#38bdf8', speed: 4.2, ammo: 6 },
+  { name: 'Plunger Pro', color: '#fb7185', speed: 3.8, ammo: 8 },
+  { name: 'Lungfisher Scout', color: '#34d399', speed: 5, ammo: 5 }
+];
+
+const ENEMIES = [
+  { name: 'Poop Bandit', color: '#a16207', speed: 2.1, style: 'hat' },
+  { name: 'Phantom Flush', color: '#8b5cf6', speed: 2.35, style: 'hood' },
+  { name: 'Mayor Von Stink', color: '#dc2626', speed: 1.8, style: 'crown' },
+  { name: 'Sawmill Slob', color: '#64748b', speed: 2.5, style: 'cap' },
+  { name: 'Wasteland Wiper', color: '#c2410c', speed: 2.25, style: 'mask' }
+];
+
 let mapIdx = 0;
+let selectedHeroIndex = 0;
 let keys = {};
 let rockets = [];
 let poops = [];
 let pickups = [];
+let weaponDrops = [];
 let particles = [];
-let gameState = 'play'; // 'play', 'win', 'lose'
+let gameState = 'menu'; // 'menu', 'play', 'win', 'lose'
 let hits = 0;
 let stink = 0;
+let activeWeapon = null;
+let weaponUntil = 0;
+let lastShotAt = 0;
+let runStartTime = 0;
+let elapsedMs = 0;
+let pausedWeaponRemainingMs = 0;
+let canResume = false;
+let audioContext = null;
+let musicTimer = null;
+let musicNoteIndex = 0;
 const TARGET_HITS = 5;
 
 const player = {
@@ -297,6 +450,7 @@ const player = {
   floor: 2,
   depth: 0.5,
   ammo: 6,
+  heroIndex: 0,
   facing: 1,
   climbCooldown: 0
 };
@@ -305,6 +459,7 @@ const bandit = {
   x: 180,
   floor: 0,
   depth: 0.5,
+  enemyIndex: 0,
   dir: 1,
   speed: 2.1,
   dumpTimer: 160,
@@ -317,17 +472,16 @@ window.addEventListener('keydown', e => {
   keys[e.key] = true;
   if (e.code === 'Space') {
     e.preventDefault();
-    if (gameState !== 'play') resetGame();
-    else fireRocket(player.x + player.facing * 200, FLOORS[player.floor] + getDepthOffset(player.depth) - 20);
+    if (gameState === 'play') {
+      fireRocket(player.x + player.facing * 200, FLOORS[player.floor] + getDepthOffset(player.depth) - 20);
+    }
   }
+  if (e.key.startsWith('Arrow')) e.preventDefault();
 });
 window.addEventListener('keyup', e => keys[e.key] = false);
 
 canvas.addEventListener('click', e => {
-  if (gameState !== 'play') {
-    resetGame();
-    return;
-  }
+  if (gameState !== 'play') return;
   const rect = canvas.getBoundingClientRect();
   const scaleX = canvas.width / rect.width;
   const scaleY = canvas.height / rect.height;
@@ -337,15 +491,19 @@ canvas.addEventListener('click', e => {
 });
 
 function fireTowardsBandit() {
-  if (gameState !== 'play') { resetGame(); return; }
+  if (gameState !== 'play') return;
   fireRocket(bandit.x, FLOORS[bandit.floor] + getDepthOffset(bandit.depth) - 20);
 }
 
 function fireRocket(targetX, targetY) {
+  const now = performance.now();
+  const shotDelay = activeWeapon === 'rapid' ? 100 : 280;
+  if (now - lastShotAt < shotDelay) return;
   if (player.ammo <= 0) {
-    spawnFloatingText(player.x, FLOORS[player.floor] - 45, "OUT OF TP! Grab 🧻!", "#f87171");
+    spawnFloatingText(player.x, FLOORS[player.floor] + getDepthOffset(player.depth) - 45, "OUT OF TP! Grab 🧻!", "#f87171");
     return;
   }
+  lastShotAt = now;
   player.ammo--;
   updateHUD();
 
@@ -354,34 +512,60 @@ function fireRocket(targetX, targetY) {
   const angle = Math.atan2(targetY - startY, targetX - startX);
   player.facing = Math.cos(angle) >= 0 ? 1 : -1;
 
-  rockets.push({
-    x: startX,
-    y: startY,
-    vx: Math.cos(angle) * 9.5,
-    vy: Math.sin(angle) * 9.5,
-    trail: []
+  const spread = activeWeapon === 'triple' ? [-0.14, 0, 0.14] : [0];
+  spread.forEach(offset => {
+    const shotAngle = angle + offset;
+    rockets.push({
+      x: startX,
+      y: startY,
+      vx: Math.cos(shotAngle) * 9.5,
+      vy: Math.sin(shotAngle) * 9.5,
+      effect: activeWeapon,
+      trail: []
+    });
   });
 }
 
 function loadMap(idx, btn) {
   mapIdx = idx;
-  document.querySelectorAll('.map-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.map-bar .map-btn').forEach(b => b.classList.remove('active'));
   if (btn) btn.classList.add('active');
+  document.getElementById('menu-map').value = String(idx);
+  const wasMenuOpen = gameState === 'menu';
   resetGame();
+  if (wasMenuOpen) {
+    gameState = 'menu';
+    canResume = false;
+    document.getElementById('menu-panel').hidden = false;
+    document.getElementById('menu-toggle').hidden = true;
+    document.getElementById('continue-btn').hidden = true;
+    document.getElementById('save-game-btn').disabled = true;
+  }
+  renderLeaderboard();
 }
 
 function resetGame() {
   hits = 0;
   stink = 0;
   gameState = 'play';
+  canResume = false;
+  elapsedMs = 0;
+  runStartTime = performance.now();
+  activeWeapon = null;
+  weaponUntil = 0;
+  lastShotAt = 0;
+  pausedWeaponRemainingMs = 0;
   player.x = 420;
   player.floor = 2;
   player.depth = 0.5;
-  player.ammo = 6;
+  player.heroIndex = selectedHeroIndex;
+  player.ammo = HEROES[selectedHeroIndex].ammo;
   player.climbCooldown = 0;
   bandit.x = 160;
   bandit.floor = 0;
   bandit.depth = 0.5;
+  bandit.enemyIndex = Math.floor(Math.random() * ENEMIES.length);
+  bandit.speed = ENEMIES[bandit.enemyIndex].speed;
   bandit.dir = 1;
   bandit.stunTimer = 0;
   bandit.squatTimer = 0;
@@ -389,6 +573,7 @@ function resetGame() {
   bandit.moveGoalTimer = 90;
   rockets = [];
   poops = [];
+  weaponDrops = [];
   particles = [];
   pickups = [
     { x: 140, floor: 2, depth: 0.32 },
@@ -397,6 +582,246 @@ function resetGame() {
     { x: 760, floor: 2, depth: 0.75 }
   ];
   updateHUD();
+  document.getElementById('menu-panel').hidden = true;
+  document.getElementById('menu-toggle').hidden = false;
+  document.getElementById('menu-title').textContent = 'Lungfisher: The Poop Bandit';
+  document.getElementById('menu-message').textContent = 'Catch the bandit, clean up, and watch your time.';
+  updateHUD();
+}
+
+function showGameMenu() {
+  if (gameState === 'play') {
+    canResume = true;
+    elapsedMs = performance.now() - runStartTime;
+    pausedWeaponRemainingMs = Math.max(0, weaponUntil - performance.now());
+    gameState = 'menu';
+    document.getElementById('menu-title').textContent = 'Game Paused';
+    document.getElementById('menu-message').textContent = 'Save your progress or continue the hunt.';
+  } else if (gameState === 'win' || gameState === 'lose') {
+    canResume = false;
+  }
+  document.getElementById('menu-panel').hidden = false;
+  document.getElementById('menu-toggle').hidden = true;
+  document.getElementById('continue-btn').hidden = !canResume;
+  document.getElementById('save-game-btn').disabled = !canResume;
+  document.getElementById('menu-map').value = String(mapIdx);
+  renderLeaderboard();
+}
+
+function continueGame() {
+  if (!canResume) return;
+  gameState = 'play';
+  document.getElementById('menu-panel').hidden = true;
+  document.getElementById('menu-toggle').hidden = false;
+  document.getElementById('menu-message').textContent = 'Catch the bandit, clean up, and watch your time.';
+  runStartTime = performance.now() - elapsedMs;
+  if (activeWeapon) weaponUntil = performance.now() + pausedWeaponRemainingMs;
+}
+
+function showStorageMessage(message) {
+  document.getElementById('storage-message').textContent = message;
+}
+
+function renderLeaderboard() {
+  const root = document.getElementById('leaderboard');
+  try {
+    const raw = localStorage.getItem('lungfisher-leaderboard-v1');
+    const records = raw ? JSON.parse(raw) : {};
+    if (!records || typeof records !== 'object' || Array.isArray(records)) {
+      throw new Error('Saved leaderboard data is invalid.');
+    }
+    const times = records[MAPS[mapIdx].name] || [];
+    if (!Array.isArray(times) || times.some(time => !Number.isFinite(time))) {
+      throw new Error('Saved catch times are invalid.');
+    }
+    root.replaceChildren();
+    if (times.length === 0) {
+      root.textContent = 'No catches recorded for this map yet.';
+    } else {
+      times.slice(0, 5).forEach((time, index) => {
+        const row = document.createElement('div');
+        row.className = 'leader-row';
+        row.textContent = `${index + 1}. Catch time`;
+        const value = document.createElement('span');
+        value.textContent = `${(time / 1000).toFixed(1)}s`;
+        row.append(value);
+        root.append(row);
+      });
+    }
+    showStorageMessage('');
+  } catch (error) {
+    root.textContent = 'Leaderboard is unavailable in this browser.';
+    showStorageMessage(`Could not read local records: ${error.message}`);
+  }
+}
+
+function recordCatchTime(time) {
+  try {
+    const raw = localStorage.getItem('lungfisher-leaderboard-v1');
+    const records = raw ? JSON.parse(raw) : {};
+    if (!records || typeof records !== 'object' || Array.isArray(records)) {
+      throw new Error('Saved leaderboard data is invalid.');
+    }
+    const times = records[MAPS[mapIdx].name] || [];
+    if (!Array.isArray(times) || times.some(value => !Number.isFinite(value))) {
+      throw new Error('Saved catch times are invalid.');
+    }
+    records[MAPS[mapIdx].name] = [...times, time].sort((a, b) => a - b).slice(0, 5);
+    localStorage.setItem('lungfisher-leaderboard-v1', JSON.stringify(records));
+    showStorageMessage('');
+  } catch (error) {
+    showStorageMessage(`Could not save your catch time: ${error.message}`);
+  }
+  renderLeaderboard();
+}
+
+function saveGame() {
+  if (!canResume) return;
+  const save = {
+    version: 1,
+    mapIdx,
+    elapsedMs,
+    hits,
+    stink,
+    player: { ...player },
+    bandit: { ...bandit },
+    poops,
+    pickups,
+    weaponDrops,
+    rockets,
+    activeWeapon,
+    weaponRemainingMs: pausedWeaponRemainingMs
+  };
+  try {
+    localStorage.setItem('lungfisher-save-v1', JSON.stringify(save));
+    showStorageMessage('Game saved in this browser.');
+  } catch (error) {
+    showStorageMessage(`Could not save the game: ${error.message}`);
+  }
+}
+
+function loadGame() {
+  try {
+    const raw = localStorage.getItem('lungfisher-save-v1');
+    if (!raw) throw new Error('No saved game was found in this browser.');
+    const save = JSON.parse(raw);
+    if (!save || save.version !== 1 || !Number.isInteger(save.mapIdx) ||
+        save.mapIdx < 0 || save.mapIdx >= MAPS.length ||
+        !Number.isFinite(save.elapsedMs) || !Number.isInteger(save.hits) ||
+        save.hits < 0 || save.hits > TARGET_HITS ||
+        !Number.isFinite(save.stink) || save.stink < 0 || save.stink > 100 ||
+        !save.player || !save.bandit ||
+        ![save.poops, save.pickups, save.weaponDrops, save.rockets].every(Array.isArray) ||
+        !Number.isFinite(save.player.x) || !Number.isInteger(save.player.floor) ||
+        save.player.floor < 0 || save.player.floor >= FLOORS.length ||
+        !Number.isFinite(save.player.depth) || save.player.depth < 0 || save.player.depth > 1 ||
+        !Number.isFinite(save.player.ammo) || save.player.ammo < 0 ||
+        !Number.isInteger(save.player.heroIndex) || save.player.heroIndex < 0 ||
+        save.player.heroIndex >= HEROES.length ||
+        !Number.isFinite(save.bandit.x) || !Number.isInteger(save.bandit.floor) ||
+        save.bandit.floor < 0 || save.bandit.floor >= FLOORS.length ||
+        !Number.isFinite(save.bandit.depth) || save.bandit.depth < 0 || save.bandit.depth > 1 ||
+        !Number.isInteger(save.bandit.enemyIndex) ||
+        save.bandit.enemyIndex < 0 || save.bandit.enemyIndex >= ENEMIES.length ||
+        !Number.isFinite(save.weaponRemainingMs)) {
+      throw new Error('The saved game is incomplete or invalid.');
+    }
+    mapIdx = save.mapIdx;
+    selectedHeroIndex = save.player.heroIndex;
+    hits = save.hits;
+    stink = save.stink;
+    Object.assign(player, save.player);
+    Object.assign(bandit, save.bandit);
+    poops = save.poops;
+    pickups = save.pickups;
+    weaponDrops = save.weaponDrops;
+    rockets = save.rockets;
+    activeWeapon = save.activeWeapon;
+    elapsedMs = save.elapsedMs;
+    runStartTime = performance.now() - elapsedMs;
+    weaponUntil = performance.now() + save.weaponRemainingMs;
+    pausedWeaponRemainingMs = 0;
+    gameState = 'play';
+    canResume = false;
+    document.querySelectorAll('.map-bar .map-btn').forEach((button, index) => {
+      button.classList.toggle('active', index === mapIdx);
+    });
+    document.getElementById('menu-map').value = String(mapIdx);
+    document.getElementById('hero-select').value = String(selectedHeroIndex);
+    document.getElementById('menu-panel').hidden = true;
+    document.getElementById('menu-toggle').hidden = false;
+    updateHUD();
+    showStorageMessage('');
+  } catch (error) {
+    showStorageMessage(`Could not load the game: ${error.message}`);
+  }
+}
+
+function finishGame(result) {
+  if (gameState !== 'play') return;
+  elapsedMs = performance.now() - runStartTime;
+  gameState = result;
+  canResume = false;
+  if (result === 'win') {
+    recordCatchTime(elapsedMs);
+    document.getElementById('menu-title').textContent = 'The Bandit Is Caught!';
+    document.getElementById('menu-message').textContent = `Catch time: ${(elapsedMs / 1000).toFixed(1)} seconds.`;
+  } else {
+    document.getElementById('menu-title').textContent = 'Too Much Stink!';
+    document.getElementById('menu-message').textContent = 'The bandit got away. Start another hunt?';
+  }
+  document.getElementById('menu-panel').hidden = false;
+  document.getElementById('menu-toggle').hidden = true;
+  document.getElementById('continue-btn').hidden = true;
+  document.getElementById('save-game-btn').disabled = true;
+  renderLeaderboard();
+}
+
+const MUSIC_NOTES = [110, 164.81, 146.83, 220, 164.81, 130.81];
+
+function playMusicNote() {
+  if (!audioContext) return;
+  const oscillator = audioContext.createOscillator();
+  const volume = audioContext.createGain();
+  const now = audioContext.currentTime;
+  oscillator.type = 'triangle';
+  oscillator.frequency.value = MUSIC_NOTES[musicNoteIndex % MUSIC_NOTES.length];
+  musicNoteIndex++;
+  volume.gain.setValueAtTime(0.0001, now);
+  volume.gain.exponentialRampToValueAtTime(0.035, now + 0.08);
+  volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.72);
+  oscillator.connect(volume);
+  volume.connect(audioContext.destination);
+  oscillator.start(now);
+  oscillator.stop(now + 0.75);
+}
+
+async function toggleMusic() {
+  const button = document.getElementById('music-btn');
+  if (musicTimer) {
+    clearInterval(musicTimer);
+    musicTimer = null;
+    await audioContext.close();
+    audioContext = null;
+    button.textContent = 'Music: Off';
+    return;
+  }
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) {
+    showStorageMessage('Background music is not supported by this browser.');
+    return;
+  }
+  try {
+    audioContext = new AudioContextClass();
+    await audioContext.resume();
+    playMusicNote();
+    musicTimer = setInterval(playMusicNote, 850);
+    button.textContent = 'Music: On';
+    showStorageMessage('');
+  } catch (error) {
+    audioContext = null;
+    showStorageMessage(`Could not start music: ${error.message}`);
+  }
 }
 
 function spawnFloatingText(x, y, text, color) {
@@ -425,6 +850,44 @@ function getDepthScale(depth) {
   return 0.78 + depth * 0.34;
 }
 
+function drawMapBackdrop(map) {
+  if (map.sawmill) {
+    ctx.fillStyle = '#111827';
+    [12, 42, 675, 694].forEach((x, index) => {
+      const height = 72 + (index % 2) * 28;
+      ctx.fillRect(x - 3, 0, 6, height);
+      for (let y = 12; y < height; y += 22) {
+        ctx.beginPath();
+        ctx.moveTo(x, y - 18);
+        ctx.lineTo(x - 17, y + 8);
+        ctx.lineTo(x + 17, y + 8);
+        ctx.closePath();
+        ctx.fill();
+      }
+    });
+  } else if (map.wasteland) {
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath();
+    ctx.arc(760, 72, 30, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#292524';
+    const buildings = [
+      { x: 8, y: 30, w: 22, h: 95 },
+      { x: 30, y: 48, w: 18, h: 77 },
+      { x: 665, y: 28, w: 20, h: 100 },
+      { x: 682, y: 55, w: 13, h: 73 }
+    ];
+    buildings.forEach(building => {
+      ctx.fillRect(building.x, building.y, building.w, building.h);
+      ctx.fillStyle = '#f97316';
+      for (let y = building.y + 12; y < building.y + building.h - 8; y += 18) {
+        ctx.fillRect(building.x + 5, y, 4, 6);
+      }
+      ctx.fillStyle = '#292524';
+    });
+  }
+}
+
 function getBoundsForFloor(floor) {
   const m = MAPS[mapIdx];
   if (floor === 2) return { min: 65, max: m.outbuilding.x + m.outbuilding.w - 25 };
@@ -436,9 +899,14 @@ function getBoundsForFloor(floor) {
 function update() {
   if (gameState !== 'play') return;
   const m = MAPS[mapIdx];
+  elapsedMs = performance.now() - runStartTime;
+  if (activeWeapon && performance.now() >= weaponUntil) {
+    activeWeapon = null;
+    updateHUD();
+  }
 
   // Player horizontal movement
-  const speed = 4.2;
+  const speed = HEROES[player.heroIndex].speed;
   if (keys['ArrowLeft'] || keys['a'] || keys['A']) {
     player.x -= speed;
     player.facing = -1;
@@ -481,6 +949,11 @@ function update() {
     if (bandit.squatTimer === 0) {
       poops.push({ x: bandit.x, floor: bandit.floor, depth: bandit.depth });
       spawnFloatingText(bandit.x, FLOORS[bandit.floor] + getDepthOffset(bandit.depth) - 42, "STINK!", "#a3e635");
+      if (Math.random() < 0.3) {
+        const types = ['rapid', 'triple', 'stink'];
+        const type = types[Math.floor(Math.random() * types.length)];
+        weaponDrops.push({ x: bandit.x, floor: bandit.floor, depth: bandit.depth, type });
+      }
       bandit.dumpTimer = 190 + Math.floor(Math.random() * 100);
     }
   } else {
@@ -518,10 +991,13 @@ function update() {
         bandit.stunTimer === 0) {
       rockets.splice(i, 1);
       hits++;
-      bandit.stunTimer = 90;
+      bandit.stunTimer = rocket.effect === 'stink' ? 210 : 90;
       spawnTPExplosion(bandit.x, FLOORS[bandit.floor] + getDepthOffset(bandit.depth) - 20);
       spawnFloatingText(bandit.x, FLOORS[bandit.floor] + getDepthOffset(bandit.depth) - 48, "DIRECT HIT!", "#facc15");
-      if (hits >= TARGET_HITS) gameState = 'win';
+      if (hits >= TARGET_HITS) {
+        finishGame('win');
+        break;
+      }
       updateHUD();
       continue;
     }
@@ -553,8 +1029,21 @@ function update() {
     }
   }
 
+  for (let i = weaponDrops.length - 1; i >= 0; i--) {
+    const drop = weaponDrops[i];
+    if (drop.floor === player.floor && Math.abs(drop.x - player.x) < 24 &&
+        Math.abs(drop.depth - player.depth) < 0.18) {
+      activeWeapon = drop.type;
+      weaponUntil = performance.now() + 15000;
+      weaponDrops.splice(i, 1);
+      const weaponNames = { rapid: 'Rapid-fire', triple: 'Triple-shot', stink: 'Stink bomb' };
+      spawnFloatingText(player.x, FLOORS[player.floor] - 40, `${weaponNames[activeWeapon]}!`, '#facc15');
+      updateHUD();
+    }
+  }
+
   stink = Math.min(100, stink + poops.length * 0.002);
-  if (stink >= 100) gameState = 'lose';
+  if (stink >= 100) finishGame('lose');
 
   for (let i = particles.length - 1; i >= 0; i--) {
     const particle = particles[i];
@@ -569,6 +1058,10 @@ function update() {
 function updateHUD() {
   document.getElementById('hits-el').textContent = hits;
   document.getElementById('ammo-el').textContent = player.ammo;
+  const weaponNames = { rapid: 'Rapid-fire', triple: 'Triple-shot', stink: 'Stink bomb' };
+  document.getElementById('weapon-el').textContent = weaponNames[activeWeapon] || 'TP RPG';
+  document.getElementById('enemy-el').textContent = ENEMIES[bandit.enemyIndex].name;
+  document.getElementById('timer-el').textContent = `${(elapsedMs / 1000).toFixed(1)}s`;
   document.getElementById('stink-fill').style.width = `${stink}%`;
 }
 
@@ -643,12 +1136,46 @@ function drawCharacter(x, floor, color, facing, isBandit) {
   ctx.lineTo(8, 0);
   ctx.stroke();
   if (isBandit) {
+    const enemy = ENEMIES[bandit.enemyIndex];
     ctx.fillStyle = '#1f2937';
-    ctx.fillRect(-9, -44, 18, 5);
-    ctx.fillRect(-5, -51, 10, 9);
+    if (enemy.style === 'hood') {
+      ctx.beginPath();
+      ctx.arc(0, -35, 11, Math.PI, 0);
+      ctx.lineTo(11, -25);
+      ctx.lineTo(-11, -25);
+      ctx.fill();
+    } else if (enemy.style === 'crown') {
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(-10, -47, 20, 5);
+      ctx.fillRect(-9, -54, 4, 8);
+      ctx.fillRect(-2, -57, 4, 11);
+      ctx.fillRect(5, -54, 4, 8);
+    } else if (enemy.style === 'mask') {
+      ctx.fillRect(-9, -31, 18, 7);
+    } else if (enemy.style === 'cap') {
+      ctx.fillRect(-10, -44, 20, 5);
+      ctx.fillRect(-5, -50, 11, 7);
+    } else {
+      ctx.fillRect(-9, -44, 18, 5);
+      ctx.fillRect(-5, -51, 10, 9);
+    }
   } else {
     ctx.fillStyle = '#fef08a';
     ctx.fillRect(facing * 7, -24, facing * 13, 5);
+    if (player.heroIndex === 0) {
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(-10, -43, 20, 4);
+      ctx.fillRect(-6, -48, 12, 6);
+    } else if (player.heroIndex === 1) {
+      ctx.fillStyle = '#a855f7';
+      ctx.fillRect(-12, -18, 5, 15);
+      ctx.beginPath();
+      ctx.arc(-9.5, -19, 5, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = '#166534';
+      ctx.fillRect(-13, -27, 5, 15);
+    }
   }
   ctx.restore();
 }
@@ -708,6 +1235,7 @@ function draw() {
   ctx.fillStyle = map.sky;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+  drawMapBackdrop(map);
   map.rooms.forEach(room => drawRoom(room, map));
   map.stairs.forEach(drawStairs);
 
@@ -740,6 +1268,17 @@ function draw() {
     ctx.fillText('💩', 0, -7);
     ctx.restore();
   });
+  weaponDrops.forEach(drop => {
+    const icons = { rapid: '⚡', triple: '🎯', stink: '💨' };
+    const scale = getDepthScale(drop.depth);
+    ctx.save();
+    ctx.translate(drop.x, FLOORS[drop.floor] + getDepthOffset(drop.depth));
+    ctx.scale(scale, scale);
+    ctx.font = '22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(icons[drop.type], 0, -8);
+    ctx.restore();
+  });
 
   rockets.forEach(rocket => {
     rocket.trail.forEach((point, index) => {
@@ -755,8 +1294,13 @@ function draw() {
     ctx.fillText('🧻', rocket.x, rocket.y + 6);
   });
 
-  drawCharacter(bandit.x, bandit.floor, bandit.stunTimer > 0 ? '#f87171' : '#a16207', bandit.dir, true);
-  drawCharacter(player.x, player.floor, '#38bdf8', player.facing, false);
+  const characters = [
+    { x: bandit.x, floor: bandit.floor, depth: bandit.depth, color: bandit.stunTimer > 0 ? '#f87171' : '#a16207', facing: bandit.dir, isBandit: true },
+    { x: player.x, floor: player.floor, depth: player.depth, color: '#38bdf8', facing: player.facing, isBandit: false }
+  ].sort((a, b) => a.depth - b.depth);
+  characters.forEach(character => {
+    drawCharacter(character.x, character.floor, character.color, character.facing, character.isBandit);
+  });
 
   particles.forEach(particle => {
     if (particle.isPaper) {
@@ -772,7 +1316,7 @@ function draw() {
     }
   });
 
-  if (gameState !== 'play') {
+  if (gameState === 'win' || gameState === 'lose') {
     ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = gameState === 'win' ? '#facc15' : '#f87171';
@@ -781,7 +1325,7 @@ function draw() {
     ctx.fillText(gameState === 'win' ? 'THE BANDIT IS CAUGHT!' : 'TOO MUCH STINK!', canvas.width / 2, canvas.height / 2 - 8);
     ctx.fillStyle = '#f8fafc';
     ctx.font = '18px system-ui, sans-serif';
-    ctx.fillText('Click the game or press Space to play again', canvas.width / 2, canvas.height / 2 + 30);
+    ctx.fillText('Use the menu to start another game', canvas.width / 2, canvas.height / 2 + 30);
   }
 }
 
@@ -791,7 +1335,21 @@ function gameLoop() {
   requestAnimationFrame(gameLoop);
 }
 
-resetGame();
+document.getElementById('new-game-btn').addEventListener('click', resetGame);
+document.getElementById('continue-btn').addEventListener('click', continueGame);
+document.getElementById('save-game-btn').addEventListener('click', saveGame);
+document.getElementById('load-game-btn').addEventListener('click', loadGame);
+document.getElementById('menu-toggle').addEventListener('click', showGameMenu);
+document.getElementById('menu-map').addEventListener('change', event => {
+  const index = Number(event.target.value);
+  loadMap(index, document.querySelectorAll('.map-bar .map-btn')[index]);
+});
+document.getElementById('hero-select').addEventListener('change', event => {
+  selectedHeroIndex = Number(event.target.value);
+});
+document.getElementById('music-btn').addEventListener('click', toggleMusic);
+renderLeaderboard();
+document.getElementById('menu-toggle').hidden = true;
 gameLoop();
 </script>
 </body>
