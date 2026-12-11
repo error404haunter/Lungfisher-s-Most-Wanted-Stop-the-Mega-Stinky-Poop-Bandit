@@ -107,6 +107,7 @@
       margin-top: 10px;
       gap: 8px;
       justify-content: center;
+      flex-wrap: wrap;
     }
     .touch-btn {
       background: #334155;
@@ -235,21 +236,26 @@
 </section>
 
 <div class="controls-bar">
-  <strong>Move:</strong> A/D or ←/→ &nbsp;|&nbsp;
+  <strong>Move:</strong> A/D &nbsp;|&nbsp;
   <strong>Depth:</strong> W/S &nbsp;|&nbsp;
-  <strong>Stairs:</strong> ↑/↓ &nbsp;|&nbsp;
-  <strong>Fire TP RPG:</strong> Click anywhere (or Spacebar) &nbsp;|&nbsp;
-  <strong>Walk over 💩</strong> to clean, <strong>🧻</strong> to reload, or grab random weapon drops!
+  <strong>Stairs:</strong> Q/E &nbsp;|&nbsp;
+  <strong>Aim:</strong> Arrow keys or mouse &nbsp;|&nbsp;
+  <strong>Fire TP RPG:</strong> Spacebar or click to aim and fire &nbsp;|&nbsp;
+  <strong>Walk over 💩</strong> to clean; walk over <strong>🧻 for +3 ammo</strong>; grab weapon drops!
 </div>
 
 <div class="touch-pad">
-  <button class="touch-btn" onpointerdown="keys['ArrowLeft']=true" onpointerup="keys['ArrowLeft']=false">◀</button>
+  <button class="touch-btn" onpointerdown="keys['a']=true" onpointerup="keys['a']=false">◀ Move</button>
   <button class="touch-btn" onpointerdown="keys['w']=true" onpointerup="keys['w']=false">↗ Back</button>
-  <button class="touch-btn" onpointerdown="keys['ArrowUp']=true" onpointerup="keys['ArrowUp']=false">▲ Stairs</button>
-  <button class="touch-btn" onpointerdown="keys['ArrowDown']=true" onpointerup="keys['ArrowDown']=false">▼ Stairs</button>
+  <button class="touch-btn" onpointerdown="keys['ArrowUp']=true" onpointerup="keys['ArrowUp']=false">▲ Aim</button>
+  <button class="touch-btn" onpointerdown="keys['ArrowDown']=true" onpointerup="keys['ArrowDown']=false">▼ Aim</button>
   <button class="touch-btn" onpointerdown="keys['s']=true" onpointerup="keys['s']=false">↙ Front</button>
-  <button class="touch-btn" onpointerdown="keys['ArrowRight']=true" onpointerup="keys['ArrowRight']=false">▶</button>
-  <button class="touch-btn" style="background:#eab308;color:#000" onclick="fireTowardsBandit()">🧻 FIRE!</button>
+  <button class="touch-btn" onpointerdown="keys['d']=true" onpointerup="keys['d']=false">Move ▶</button>
+  <button class="touch-btn" onpointerdown="keys['q']=true" onpointerup="keys['q']=false">Q Stairs ↑</button>
+  <button class="touch-btn" onpointerdown="keys['e']=true" onpointerup="keys['e']=false">E Stairs ↓</button>
+  <button class="touch-btn" onpointerdown="keys['ArrowLeft']=true" onpointerup="keys['ArrowLeft']=false">⟵ Aim</button>
+  <button class="touch-btn" onpointerdown="keys['ArrowRight']=true" onpointerup="keys['ArrowRight']=false">Aim ⟶</button>
+  <button class="touch-btn" style="background:#eab308;color:#000" onclick="fireAlongAim()">🧻 FIRE!</button>
 </div>
 
 <script>
@@ -434,6 +440,7 @@ let gameState = 'menu'; // 'menu', 'play', 'win', 'lose'
 let hits = 0;
 let stink = 0;
 let activeWeapon = null;
+let aimAngle = 0;
 let weaponUntil = 0;
 let lastShotAt = 0;
 let runStartTime = 0;
@@ -443,6 +450,7 @@ let canResume = false;
 let audioContext = null;
 let musicTimer = null;
 let musicNoteIndex = 0;
+let nextLevelTimer = null;
 const TARGET_HITS = 5;
 
 const player = {
@@ -472,13 +480,14 @@ window.addEventListener('keydown', e => {
   keys[e.key] = true;
   if (e.code === 'Space') {
     e.preventDefault();
-    if (gameState === 'play') {
-      fireRocket(player.x + player.facing * 200, FLOORS[player.floor] + getDepthOffset(player.depth) - 20);
-    }
+    keys.Space = true;
   }
   if (e.key.startsWith('Arrow')) e.preventDefault();
 });
-window.addEventListener('keyup', e => keys[e.key] = false);
+window.addEventListener('keyup', e => {
+  keys[e.key] = false;
+  if (e.code === 'Space') keys.Space = false;
+});
 
 canvas.addEventListener('click', e => {
   if (gameState !== 'play') return;
@@ -487,12 +496,22 @@ canvas.addEventListener('click', e => {
   const scaleY = canvas.height / rect.height;
   const mx = (e.clientX - rect.left) * scaleX;
   const my = (e.clientY - rect.top) * scaleY;
+  const startY = FLOORS[player.floor] + getDepthOffset(player.depth) - 22;
+  aimAngle = Math.atan2(my - startY, mx - player.x);
   fireRocket(mx, my);
 });
 
 function fireTowardsBandit() {
   if (gameState !== 'play') return;
-  fireRocket(bandit.x, FLOORS[bandit.floor] + getDepthOffset(bandit.depth) - 20);
+  fireAlongAim();
+}
+
+function fireAlongAim() {
+  const startY = FLOORS[player.floor] + getDepthOffset(player.depth) - 22;
+  fireRocket(
+    player.x + Math.cos(aimAngle) * 500,
+    startY + Math.sin(aimAngle) * 500
+  );
 }
 
 function fireRocket(targetX, targetY) {
@@ -510,6 +529,7 @@ function fireRocket(targetX, targetY) {
   const startX = player.x;
   const startY = FLOORS[player.floor] + getDepthOffset(player.depth) - 22;
   const angle = Math.atan2(targetY - startY, targetX - startX);
+  aimAngle = angle;
   player.facing = Math.cos(angle) >= 0 ? 1 : -1;
 
   const spread = activeWeapon === 'triple' ? [-0.14, 0, 0.14] : [0];
@@ -545,6 +565,10 @@ function loadMap(idx, btn) {
 }
 
 function resetGame() {
+  if (nextLevelTimer) {
+    clearTimeout(nextLevelTimer);
+    nextLevelTimer = null;
+  }
   hits = 0;
   stink = 0;
   gameState = 'play';
@@ -552,6 +576,7 @@ function resetGame() {
   elapsedMs = 0;
   runStartTime = performance.now();
   activeWeapon = null;
+  aimAngle = 0;
   weaponUntil = 0;
   lastShotAt = 0;
   pausedWeaponRemainingMs = 0;
@@ -576,7 +601,7 @@ function resetGame() {
   weaponDrops = [];
   particles = [];
   pickups = [
-    { x: 140, floor: 2, depth: 0.32 },
+    { x: 480, floor: 2, depth: 0.5 },
     { x: 520, floor: 1, depth: 0.68 },
     { x: 250, floor: 3, depth: 0.5 },
     { x: 760, floor: 2, depth: 0.75 }
@@ -690,6 +715,7 @@ function saveGame() {
     weaponDrops,
     rockets,
     activeWeapon,
+    aimAngle,
     weaponRemainingMs: pausedWeaponRemainingMs
   };
   try {
@@ -737,6 +763,8 @@ function loadGame() {
     weaponDrops = save.weaponDrops;
     rockets = save.rockets;
     activeWeapon = save.activeWeapon;
+    aimAngle = Number.isFinite(save.aimAngle) ? save.aimAngle : 0;
+    player.facing = Math.cos(aimAngle) >= 0 ? 1 : -1;
     elapsedMs = save.elapsedMs;
     runStartTime = performance.now() - elapsedMs;
     weaponUntil = performance.now() + save.weaponRemainingMs;
@@ -765,7 +793,22 @@ function finishGame(result) {
   if (result === 'win') {
     recordCatchTime(elapsedMs);
     document.getElementById('menu-title').textContent = 'The Bandit Is Caught!';
-    document.getElementById('menu-message').textContent = `Catch time: ${(elapsedMs / 1000).toFixed(1)} seconds.`;
+    const timeLabel = `Level time: ${(elapsedMs / 1000).toFixed(1)} seconds.`;
+    if (mapIdx < MAPS.length - 1) {
+      document.getElementById('menu-message').textContent = `${timeLabel} Next level loading...`;
+      nextLevelTimer = setTimeout(() => {
+        nextLevelTimer = null;
+        mapIdx++;
+        document.querySelectorAll('.map-bar .map-btn').forEach((button, index) => {
+          button.classList.toggle('active', index === mapIdx);
+        });
+        document.getElementById('menu-map').value = String(mapIdx);
+        resetGame();
+        spawnFloatingText(canvas.width / 2, 80, `LEVEL ${mapIdx + 1}: ${MAPS[mapIdx].name}`, '#facc15');
+      }, 2500);
+    } else {
+      document.getElementById('menu-message').textContent = `${timeLabel} Final level complete!`;
+    }
   } else {
     document.getElementById('menu-title').textContent = 'Too Much Stink!';
     document.getElementById('menu-message').textContent = 'The bandit got away. Start another hunt?';
@@ -777,23 +820,59 @@ function finishGame(result) {
   renderLeaderboard();
 }
 
-const MUSIC_NOTES = [110, 164.81, 146.83, 220, 164.81, 130.81];
+const MUSIC_SEQUENCE = [72, null, 75, null, 79, null, 75, null, 70, null, 74, null, 77, null, 74, null];
+const MUSIC_ROOTS = [48, 48, 48, 48, 46, 46, 46, 46, 43, 43, 43, 43, 45, 45, 45, 45];
+
+function midiFrequency(note) {
+  return 440 * 2 ** ((note - 69) / 12);
+}
+
+function playTone(frequency, type, duration, volume, endFrequency = frequency) {
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+  const now = audioContext.currentTime;
+  oscillator.type = type;
+  oscillator.frequency.setValueAtTime(frequency, now);
+  oscillator.frequency.exponentialRampToValueAtTime(Math.max(1, endFrequency), now + duration);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(volume, now + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  oscillator.connect(gain);
+  gain.connect(audioContext.destination);
+  oscillator.start(now);
+  oscillator.stop(now + duration);
+}
+
+function playNoise(duration, volume, filterType, filterFrequency) {
+  const frameCount = Math.ceil(audioContext.sampleRate * duration);
+  const buffer = audioContext.createBuffer(1, frameCount, audioContext.sampleRate);
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < frameCount; i++) samples[i] = Math.random() * 2 - 1;
+  const source = audioContext.createBufferSource();
+  const filter = audioContext.createBiquadFilter();
+  const gain = audioContext.createGain();
+  const now = audioContext.currentTime;
+  source.buffer = buffer;
+  filter.type = filterType;
+  filter.frequency.value = filterFrequency;
+  gain.gain.setValueAtTime(volume, now);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  source.connect(filter);
+  filter.connect(gain);
+  gain.connect(audioContext.destination);
+  source.start(now);
+}
 
 function playMusicNote() {
   if (!audioContext) return;
-  const oscillator = audioContext.createOscillator();
-  const volume = audioContext.createGain();
-  const now = audioContext.currentTime;
-  oscillator.type = 'triangle';
-  oscillator.frequency.value = MUSIC_NOTES[musicNoteIndex % MUSIC_NOTES.length];
+  const step = musicNoteIndex % MUSIC_SEQUENCE.length;
+  const note = MUSIC_SEQUENCE[step];
+  if (note !== null) playTone(midiFrequency(note), 'square', 0.095, 0.025);
+  if (step % 2 === 0) playTone(midiFrequency(MUSIC_ROOTS[step] - 12), 'sawtooth', 0.16, 0.045, midiFrequency(MUSIC_ROOTS[step] - 13));
+  if (step % 4 === 0) playTone(105, 'sine', 0.16, 0.16, 48);
+  if (step % 8 === 4) playNoise(0.13, 0.055, 'bandpass', 1800);
+  if (step % 2 === 0) playNoise(0.035, 0.012, 'highpass', 7000);
   musicNoteIndex++;
-  volume.gain.setValueAtTime(0.0001, now);
-  volume.gain.exponentialRampToValueAtTime(0.035, now + 0.08);
-  volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.72);
-  oscillator.connect(volume);
-  volume.connect(audioContext.destination);
-  oscillator.start(now);
-  oscillator.stop(now + 0.75);
 }
 
 async function toggleMusic() {
@@ -814,8 +893,9 @@ async function toggleMusic() {
   try {
     audioContext = new AudioContextClass();
     await audioContext.resume();
+    musicNoteIndex = 0;
     playMusicNote();
-    musicTimer = setInterval(playMusicNote, 850);
+    musicTimer = setInterval(playMusicNote, 125);
     button.textContent = 'Music: On';
     showStorageMessage('');
   } catch (error) {
@@ -900,6 +980,13 @@ function update() {
   if (gameState !== 'play') return;
   const m = MAPS[mapIdx];
   elapsedMs = performance.now() - runStartTime;
+  const aimX = Number(Boolean(keys['ArrowRight'])) - Number(Boolean(keys['ArrowLeft']));
+  const aimY = Number(Boolean(keys['ArrowDown'])) - Number(Boolean(keys['ArrowUp']));
+  if (aimX !== 0 || aimY !== 0) {
+    aimAngle = Math.atan2(aimY, aimX);
+    player.facing = aimX === 0 ? player.facing : Math.sign(aimX);
+  }
+  if (keys.Space) fireAlongAim();
   if (activeWeapon && performance.now() >= weaponUntil) {
     activeWeapon = null;
     updateHUD();
@@ -907,11 +994,11 @@ function update() {
 
   // Player horizontal movement
   const speed = HEROES[player.heroIndex].speed;
-  if (keys['ArrowLeft'] || keys['a'] || keys['A']) {
+  if (keys['a'] || keys['A']) {
     player.x -= speed;
     player.facing = -1;
   }
-  if (keys['ArrowRight'] || keys['d'] || keys['D']) {
+  if (keys['d'] || keys['D']) {
     player.x += speed;
     player.facing = 1;
   }
@@ -924,14 +1011,14 @@ function update() {
   // Player climbing stairs
   if (player.climbCooldown > 0) player.climbCooldown--;
   if (player.climbCooldown === 0) {
-    if (keys['ArrowUp']) {
+    if (keys['q'] || keys['Q']) {
       const stair = m.stairs.find(s => !s.bridge && s.toFloor === player.floor && Math.abs(s.x - player.x) < 34);
       if (stair) {
         player.floor = stair.fromFloor;
         player.x = stair.x;
         player.climbCooldown = 18;
       }
-    } else if (keys['ArrowDown']) {
+    } else if (keys['e'] || keys['E']) {
       const stair = m.stairs.find(s => !s.bridge && s.fromFloor === player.floor && Math.abs(s.x - player.x) < 34);
       if (stair) {
         player.floor = stair.toFloor;
@@ -1010,8 +1097,8 @@ function update() {
   // Pick up paper and clean messes by walking over them.
   for (let i = pickups.length - 1; i >= 0; i--) {
     const pickup = pickups[i];
-    if (pickup.floor === player.floor && Math.abs(pickup.x - player.x) < 24 &&
-        Math.abs(pickup.depth - player.depth) < 0.18) {
+    if (pickup.floor === player.floor && Math.abs(pickup.x - player.x) <= 32 &&
+        Math.abs(pickup.depth - player.depth) <= 0.26) {
       player.ammo = Math.min(12, player.ammo + 3);
       pickups.splice(i, 1);
       spawnFloatingText(player.x, FLOORS[player.floor] - 40, "+3 TP", "#fef08a");
@@ -1067,25 +1154,96 @@ function updateHUD() {
 
 function drawRoom(room, map) {
   const y = FLOORS[room.floor] - 46;
-  ctx.fillStyle = room.bg;
+  const wallGradient = ctx.createLinearGradient(0, y, 0, y + 70);
+  wallGradient.addColorStop(0, room.bg);
+  wallGradient.addColorStop(0.55, room.bg);
+  wallGradient.addColorStop(1, 'rgba(2,6,23,0.82)');
+  ctx.fillStyle = wallGradient;
   ctx.fillRect(room.x, y, room.w, 70);
+  ctx.fillStyle = 'rgba(255,255,255,0.05)';
+  ctx.fillRect(room.x + 5, y + 5, room.w - 10, 2);
+
+  ctx.fillStyle = 'rgba(2,6,23,0.32)';
+  ctx.beginPath();
+  ctx.moveTo(room.x + room.w, y + 5);
+  ctx.lineTo(room.x + room.w + 8, y + 11);
+  ctx.lineTo(room.x + room.w + 8, y + 68);
+  ctx.lineTo(room.x + room.w, y + 70);
+  ctx.closePath();
+  ctx.fill();
+
   ctx.fillStyle = map.wallColor;
   ctx.fillRect(room.x, y, room.w, 5);
+  const floorGradient = ctx.createLinearGradient(0, y + 48, 0, y + 68);
+  floorGradient.addColorStop(0, 'rgba(226,232,240,0.18)');
+  floorGradient.addColorStop(1, 'rgba(2,6,23,0.58)');
+  ctx.fillStyle = floorGradient;
+  ctx.fillRect(room.x, y + 48, room.w, 20);
+  ctx.fillStyle = map.wallColor;
   ctx.fillRect(room.x, y + 66, room.w, 5);
+
+  const vanishingX = room.x + room.w / 2;
+  ctx.strokeStyle = 'rgba(226,232,240,0.18)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 5; i++) {
+    const nearX = room.x + (room.w * i) / 5;
+    ctx.beginPath();
+    ctx.moveTo(vanishingX, y + 49);
+    ctx.lineTo(nearX, y + 65);
+    ctx.stroke();
+  }
+  for (let i = 1; i <= 3; i++) {
+    const progress = i / 4;
+    const rowY = y + 49 + progress * 16;
+    const halfWidth = (room.w / 2) * progress;
+    ctx.beginPath();
+    ctx.moveTo(vanishingX - halfWidth, rowY);
+    ctx.lineTo(vanishingX + halfWidth, rowY);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = 'rgba(15,23,42,0.38)';
+  if (room.floor === 0) {
+    ctx.strokeStyle = 'rgba(15,23,42,0.62)';
+    ctx.lineWidth = 5;
+    for (let x = room.x + 24; x < room.x + room.w; x += 72) {
+      ctx.beginPath();
+      ctx.moveTo(x, y + 5);
+      ctx.lineTo(x + 24, y + 34);
+      ctx.stroke();
+    }
+  } else if (room.floor === 1) {
+    for (const x of [room.x + 28, room.x + room.w - 61]) {
+      ctx.fillStyle = 'rgba(15,23,42,0.62)';
+      ctx.fillRect(x, y + 27, 32, 19);
+      ctx.fillStyle = 'rgba(203,213,225,0.42)';
+      ctx.fillRect(x - 3, y + 25, 38, 3);
+      ctx.fillRect(x + 14, y + 27, 3, 19);
+    }
+  } else if (room.floor === 2) {
+    const furnitureX = room.x + 24 + (room.floor % 2) * 18;
+    ctx.fillRect(furnitureX, y + 38, 38, 10);
+    ctx.fillRect(furnitureX + 4, y + 48, 4, 8);
+    ctx.fillRect(furnitureX + 30, y + 48, 4, 8);
+    ctx.fillStyle = 'rgba(226,232,240,0.18)';
+    ctx.fillRect(furnitureX + 5, y + 34, 28, 4);
+  } else {
+    ctx.strokeStyle = 'rgba(203,213,225,0.3)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(room.x + 12, y + 14);
+    ctx.lineTo(room.x + room.w - 12, y + 14);
+    ctx.moveTo(room.x + 20, y + 20);
+    ctx.lineTo(room.x + 20, y + 31);
+    ctx.moveTo(room.x + room.w - 24, y + 20);
+    ctx.lineTo(room.x + room.w - 24, y + 31);
+    ctx.stroke();
+  }
+
   ctx.fillStyle = 'rgba(255,255,255,0.82)';
   ctx.font = '12px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText(room.label, room.x + room.w / 2, y + 20, room.w - 12);
-  ctx.strokeStyle = 'rgba(226,232,240,0.12)';
-  ctx.lineWidth = 1;
-  for (let i = 0; i < 3; i++) {
-    const guideY = y + 43 + i * 7;
-    const inset = 16 + i * 5;
-    ctx.beginPath();
-    ctx.moveTo(room.x + inset, guideY);
-    ctx.lineTo(room.x + room.w - inset, guideY);
-    ctx.stroke();
-  }
 }
 
 function drawStairs(stair) {
@@ -1122,6 +1280,10 @@ function drawCharacter(x, floor, color, facing, isBandit) {
   ctx.save();
   ctx.translate(x, FLOORS[floor] + getDepthOffset(depth));
   ctx.scale(scale, scale);
+  ctx.fillStyle = 'rgba(2,6,23,0.42)';
+  ctx.beginPath();
+  ctx.ellipse(0, -1, 13, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = color;
   ctx.fillRect(-8, -28, 16, 22);
   ctx.beginPath();
@@ -1177,6 +1339,33 @@ function drawCharacter(x, floor, color, facing, isBandit) {
       ctx.fillRect(-13, -27, 5, 15);
     }
   }
+  ctx.restore();
+}
+
+function drawAimIndicator() {
+  const originX = player.x + player.facing * 8;
+  const originY = FLOORS[player.floor] + getDepthOffset(player.depth) - 22;
+  const targetX = originX + Math.cos(aimAngle) * 112;
+  const targetY = originY + Math.sin(aimAngle) * 112;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(250,204,21,0.82)';
+  ctx.fillStyle = '#fef08a';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 5]);
+  ctx.beginPath();
+  ctx.moveTo(originX, originY);
+  ctx.lineTo(targetX, targetY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.arc(targetX, targetY, 8, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(targetX - 12, targetY);
+  ctx.lineTo(targetX + 12, targetY);
+  ctx.moveTo(targetX, targetY - 12);
+  ctx.lineTo(targetX, targetY + 12);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -1301,6 +1490,7 @@ function draw() {
   characters.forEach(character => {
     drawCharacter(character.x, character.floor, character.color, character.facing, character.isBandit);
   });
+  if (gameState === 'play') drawAimIndicator();
 
   particles.forEach(particle => {
     if (particle.isPaper) {
