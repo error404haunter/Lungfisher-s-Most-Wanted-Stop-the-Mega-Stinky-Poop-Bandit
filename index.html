@@ -236,25 +236,21 @@
 </section>
 
 <div class="controls-bar">
-  <strong>Move:</strong> A/D &nbsp;|&nbsp;
-  <strong>Depth:</strong> W/S &nbsp;|&nbsp;
-  <strong>Stairs:</strong> Q/E &nbsp;|&nbsp;
-  <strong>Aim:</strong> Arrow keys or mouse &nbsp;|&nbsp;
-  <strong>Fire TP RPG:</strong> Spacebar or click to aim and fire &nbsp;|&nbsp;
+  <strong>Move:</strong> A/D or ←/→ &nbsp;|&nbsp;
+  <strong>Stairs:</strong> W/S or ↑/↓ &nbsp;|&nbsp;
+  <strong>Depth:</strong> Shift+W/S &nbsp;|&nbsp;
+  <strong>Aim:</strong> Mouse &nbsp;|&nbsp;
+  <strong>Fire TP RPG:</strong> Click to aim and fire (Space fires toward the last aim) &nbsp;|&nbsp;
   <strong>Walk over 💩</strong> to clean; walk over <strong>🧻 for +3 ammo</strong>; grab weapon drops!
 </div>
 
 <div class="touch-pad">
   <button class="touch-btn" onpointerdown="keys['a']=true" onpointerup="keys['a']=false">◀ Move</button>
-  <button class="touch-btn" onpointerdown="keys['w']=true" onpointerup="keys['w']=false">↗ Back</button>
-  <button class="touch-btn" onpointerdown="keys['ArrowUp']=true" onpointerup="keys['ArrowUp']=false">▲ Aim</button>
-  <button class="touch-btn" onpointerdown="keys['ArrowDown']=true" onpointerup="keys['ArrowDown']=false">▼ Aim</button>
-  <button class="touch-btn" onpointerdown="keys['s']=true" onpointerup="keys['s']=false">↙ Front</button>
+  <button class="touch-btn" onpointerdown="keys['ArrowUp']=true" onpointerup="keys['ArrowUp']=false">▲ Stairs</button>
+  <button class="touch-btn" onpointerdown="keys['ArrowDown']=true" onpointerup="keys['ArrowDown']=false">▼ Stairs</button>
   <button class="touch-btn" onpointerdown="keys['d']=true" onpointerup="keys['d']=false">Move ▶</button>
-  <button class="touch-btn" onpointerdown="keys['q']=true" onpointerup="keys['q']=false">Q Stairs ↑</button>
-  <button class="touch-btn" onpointerdown="keys['e']=true" onpointerup="keys['e']=false">E Stairs ↓</button>
-  <button class="touch-btn" onpointerdown="keys['ArrowLeft']=true" onpointerup="keys['ArrowLeft']=false">⟵ Aim</button>
-  <button class="touch-btn" onpointerdown="keys['ArrowRight']=true" onpointerup="keys['ArrowRight']=false">Aim ⟶</button>
+  <button class="touch-btn" onpointerdown="keys['w']=true" onpointerup="keys['w']=false">W Stairs ↑</button>
+  <button class="touch-btn" onpointerdown="keys['s']=true" onpointerup="keys['s']=false">S Stairs ↓</button>
   <button class="touch-btn" style="background:#eab308;color:#000" onclick="fireAlongAim()">🧻 FIRE!</button>
 </div>
 
@@ -491,6 +487,13 @@ window.addEventListener('keyup', e => {
 
 canvas.addEventListener('click', e => {
   if (gameState !== 'play') return;
+  aimAtPointer(e);
+  fireAlongAim();
+});
+
+canvas.addEventListener('pointermove', aimAtPointer);
+
+function aimAtPointer(e) {
   const rect = canvas.getBoundingClientRect();
   const scaleX = canvas.width / rect.width;
   const scaleY = canvas.height / rect.height;
@@ -498,8 +501,7 @@ canvas.addEventListener('click', e => {
   const my = (e.clientY - rect.top) * scaleY;
   const startY = FLOORS[player.floor] + getDepthOffset(player.depth) - 22;
   aimAngle = Math.atan2(my - startY, mx - player.x);
-  fireRocket(mx, my);
-});
+}
 
 function fireTowardsBandit() {
   if (gameState !== 'play') return;
@@ -980,12 +982,6 @@ function update() {
   if (gameState !== 'play') return;
   const m = MAPS[mapIdx];
   elapsedMs = performance.now() - runStartTime;
-  const aimX = Number(Boolean(keys['ArrowRight'])) - Number(Boolean(keys['ArrowLeft']));
-  const aimY = Number(Boolean(keys['ArrowDown'])) - Number(Boolean(keys['ArrowUp']));
-  if (aimX !== 0 || aimY !== 0) {
-    aimAngle = Math.atan2(aimY, aimX);
-    player.facing = aimX === 0 ? player.facing : Math.sign(aimX);
-  }
   if (keys.Space) fireAlongAim();
   if (activeWeapon && performance.now() >= weaponUntil) {
     activeWeapon = null;
@@ -994,31 +990,31 @@ function update() {
 
   // Player horizontal movement
   const speed = HEROES[player.heroIndex].speed;
-  if (keys['a'] || keys['A']) {
+  if (keys['a'] || keys['A'] || keys['ArrowLeft']) {
     player.x -= speed;
     player.facing = -1;
   }
-  if (keys['d'] || keys['D']) {
+  if (keys['d'] || keys['D'] || keys['ArrowRight']) {
     player.x += speed;
     player.facing = 1;
   }
   const pBounds = getBoundsForFloor(player.floor);
   player.x = Math.max(pBounds.min, Math.min(pBounds.max, player.x));
-  if (keys['w'] || keys['W']) player.depth -= 0.015;
-  if (keys['s'] || keys['S']) player.depth += 0.015;
+  if (keys.Shift && (keys['w'] || keys['W'])) player.depth -= 0.015;
+  if (keys.Shift && (keys['s'] || keys['S'])) player.depth += 0.015;
   player.depth = Math.max(0, Math.min(1, player.depth));
 
   // Player climbing stairs
   if (player.climbCooldown > 0) player.climbCooldown--;
   if (player.climbCooldown === 0) {
-    if (keys['q'] || keys['Q']) {
+    if (keys['w'] || keys['W'] || keys['ArrowUp']) {
       const stair = m.stairs.find(s => !s.bridge && s.toFloor === player.floor && Math.abs(s.x - player.x) < 34);
       if (stair) {
         player.floor = stair.fromFloor;
         player.x = stair.x;
         player.climbCooldown = 18;
       }
-    } else if (keys['e'] || keys['E']) {
+    } else if (keys['s'] || keys['S'] || keys['ArrowDown']) {
       const stair = m.stairs.find(s => !s.bridge && s.fromFloor === player.floor && Math.abs(s.x - player.x) < 34);
       if (stair) {
         player.floor = stair.toFloor;
